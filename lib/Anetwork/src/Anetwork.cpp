@@ -328,20 +328,25 @@ void startServer(domopool_Config &config)
             compile += " ";
             compile += __TIME__;
             domopool_Infos infos = domopool_Infos_init_default;
-            strcpy(infos.board_name, ARDUINO_BOARD);
-            strcpy(infos.compile, compile.c_str());
+            if (compile.length() >= sizeof(infos.compile))
+            {
+                request->send(400);
+                return;
+            }
+            strlcpy(infos.board_name, ARDUINO_BOARD, sizeof(infos.board_name));
+            strlcpy(infos.compile, compile.c_str(), sizeof(infos.compile));
             infos.has_versions = true;
-            strcpy(infos.versions.domopool, DOMOPOOL_STR(DOMOPOOL_VERSION));
-            strcpy(infos.versions.esp_idf, esp_get_idf_version());
+            strlcpy(infos.versions.domopool, DOMOPOOL_STR(DOMOPOOL_VERSION), sizeof(infos.versions.domopool));
+            strlcpy(infos.versions.esp_idf, esp_get_idf_version(), sizeof(infos.versions.esp_idf));
             infos.versions.platformio = PLATFORMIO;
-            strcpy(infos.versions.tft_espi, TFT_ESPI_VERSION);
-            strcpy(infos.versions.xtensa, __VERSION__);
-            strcpy(infos.versions.dallastemp, DALLASTEMPLIBVERSION);
-            strncpy(infos.versions.ads1115, "0.6.2", sizeof(infos.versions.ads1115) - 1);
+            strlcpy(infos.versions.tft_espi, TFT_ESPI_VERSION, sizeof(infos.versions.tft_espi));
+            strlcpy(infos.versions.xtensa, __VERSION__, sizeof(infos.versions.xtensa));
+            strlcpy(infos.versions.dallastemp, DALLASTEMPLIBVERSION, sizeof(infos.versions.dallastemp));
+            strlcpy(infos.versions.ads1115, "0.6.2", sizeof(infos.versions.ads1115));
             infos.versions.ads1115[sizeof(infos.versions.ads1115) - 1] = '\0';
-            strcpy(infos.versions.nanopb, NANOPB_VERSION);
-            strcpy(infos.versions.mqtt, "3.1.1");
-            strcpy(infos.versions.arduinojson, ARDUINOJSON_VERSION);
+            strlcpy(infos.versions.nanopb, NANOPB_VERSION, sizeof(infos.versions.nanopb));
+            strlcpy(infos.versions.mqtt, "3.1.1", sizeof(infos.versions.mqtt));
+            strlcpy(infos.versions.arduinojson, ARDUINOJSON_VERSION, sizeof(infos.versions.arduinojson));
             uint8_t buffer[256];
             size_t message_length;
             bool status;
