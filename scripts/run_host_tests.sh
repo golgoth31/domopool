@@ -20,6 +20,7 @@ run_pure_test test_pressure_alarm \
 run_pure_test test_config_validation -Ilib/Aconfig/src test/host/test_config_validation.cpp
 run_pure_test test_network_security \
   -Ilib/Anetwork/src test/host/test_network_security.cpp
+run_pure_test test_mqtt_publication -Ilib/Anetwork/src test/host/test_mqtt_publication.cpp
 run_pure_test test_protobuf_body \
   -Ilib/Anetwork/src test/host/test_protobuf_body.cpp
 

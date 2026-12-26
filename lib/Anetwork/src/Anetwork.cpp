@@ -1,4 +1,5 @@
 #include "Anetwork.h"
+#include "MqttPublication.h"
 #include "NetworkAuthorization.h"
 #include "ProtobufBodyBuffer.h"
 
@@ -955,8 +956,26 @@ void restartNetwork(const char *ssid, const char *password, domopool_Config &con
     config.states.net_active = startNetwork(ssid, password, config);
 }
 
+static bool publishMqtt(JsonDocument &doc, const char *topic, char *output, size_t capacity)
+{
+    const size_t written = serializeJson(doc, output, capacity);
+    if (!jsonFitsBuffer(written, capacity))
+    {
+        return false;
+    }
+    if (!mqttClient.connected())
+    {
+        return false;
+    }
+    return mqttClient.publish(topic, output);
+}
+
 void sendMetricsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    {
+        return;
+    }
     static unsigned long lastMetricsMs = 0;
     unsigned long nowMs = millis();
     if (lastMetricsMs != 0 && nowMs - lastMetricsMs < 10000)
@@ -968,25 +987,26 @@ void sendMetricsMqtt(domopool_Config &config)
     JsonDocument doc;
     metrics2doc(config, doc);
     char output[512];
-    serializeJson(doc, output, sizeof(output));
-    if (!mqttClient.publish("domopool/metrics", output))
-    {
-        config.alarms.mqtt.metrics = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.metrics = false;
-    // }
+    config.alarms.mqtt.metrics = !publishMqtt(doc, "domopool/metrics", output, sizeof(output));
 }
 
 void sendStatesMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    {
+        return;
+    }
     static char lastPayload[384] = "";
     static unsigned long lastSentMs = 0;
     JsonDocument doc;
     states2doc(config, doc);
     char output[384];
-    serializeJson(doc, output, sizeof(output));
+    const size_t written = serializeJson(doc, output, sizeof(output));
+    if (!jsonFitsBuffer(written, sizeof(output)))
+    {
+        config.alarms.mqtt.states = true;
+        return;
+    }
     unsigned long nowMs = millis();
     if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
     {
@@ -994,24 +1014,26 @@ void sendStatesMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    if (!mqttClient.publish("domopool/states", output))
-    {
-        config.alarms.mqtt.states = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.states = false;
-    // }
+    config.alarms.mqtt.states = !publishMqtt(doc, "domopool/states", output, sizeof(output));
 }
 
 void sendAlarmsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    {
+        return;
+    }
     static char lastPayload[512] = "";
     static unsigned long lastSentMs = 0;
     JsonDocument doc;
     alarms2doc(config, doc);
     char output[512];
-    serializeJson(doc, output, sizeof(output));
+    const size_t written = serializeJson(doc, output, sizeof(output));
+    if (!jsonFitsBuffer(written, sizeof(output)))
+    {
+        config.alarms.mqtt.alarms = true;
+        return;
+    }
     unsigned long nowMs = millis();
     if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
     {
@@ -1019,30 +1041,19 @@ void sendAlarmsMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    if (!mqttClient.publish("domopool/alarms", output))
-    {
-        config.alarms.mqtt.alarms = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.alarms = false;
-    // }
+    config.alarms.mqtt.alarms = !publishMqtt(doc, "domopool/alarms", output, sizeof(output));
 }
 
 void sendTempsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    {
+        return;
+    }
     JsonDocument doc;
     temps2doc(config, doc);
     char output[256];
-    serializeJson(doc, output, sizeof(output));
-    if (!mqttClient.publish("domopool/temps", output))
-    {
-        config.alarms.mqtt.temps = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.alarms = false;
-    // }
+    config.alarms.mqtt.temps = !publishMqtt(doc, "domopool/temps", output, sizeof(output));
 }
 
 void reconnect()
@@ -1069,12 +1080,22 @@ void reconnect()
 
 void handleNetwork(domopool_Config &config)
 {
+    static char lastAppliedServer[sizeof(config.network.mqtt.server)] = "";
     postEnabled = config.network.allow_post;
     if (WiFi.isConnected())
     {
         ArduinoOTA.handle();
         if (config.network.mqtt.enabled)
         {
+            if (strcmp(lastAppliedServer, config.network.mqtt.server) != 0)
+            {
+                mqttClient.setServer(config.network.mqtt.server, 1883);
+                strlcpy(lastAppliedServer, config.network.mqtt.server, sizeof(lastAppliedServer));
+                if (mqttClient.connected())
+                {
+                    mqttClient.disconnect();
+                }
+            }
             if (!mqttClient.connected())
             {
                 unsigned long nowMs = millis();
