@@ -14,6 +14,7 @@ bool hostSpiiffsNullOpen = false;
 int hostSpiiffsWriteMode = 0;
 int hostSpiiffsCloseCalls = 0;
 size_t hostSpiiffsWritten = 0;
+int hostSpiiffsCloseCallsBeforeReset = 0;
 
 extern AsyncWebServer server;
 void startServer(domopool_Config &config);
@@ -101,6 +102,7 @@ std::string exchange(const std::string &raw) {
 
   client->feed(raw.data(), raw.size());
   std::string response = client->output();
+  hostSpiiffsCloseCallsBeforeReset = hostSpiiffsCloseCalls;
   client->close();
   request.reset();
   return response;
@@ -151,10 +153,19 @@ std::string multipartBody(const std::string &boundary,
 
 int main() {
   domopool_Config config = domopool_Config_init_default;
-  config.network.allow_post = true;
+  config.network.allow_post = false;
 
   startServer(config);
   setOtaPassword("secret");
+
+  // POST policy must be active as soon as startServer returns, before the first
+  // handleNetwork call can copy the configuration into the authorization state.
+  expectForbidden(exchange(
+      buildRequest("POST", "/api/v1/auto/disable", basicHeader())));
+  require(totalSideEffects() == 0,
+          "startup POST policy allowed a protected side effect");
+
+  config.network.allow_post = true;
   handleNetwork(config);
 
   // Every sensitive production route callback challenges an unauthenticated
@@ -314,8 +325,8 @@ int main() {
           "authenticated upload callback should open SPIFFS once");
   require(hostSpiiffsWritten == uploadData.size(),
           "authenticated upload should write all bytes to the in-memory file");
-  require(hostSpiiffsCloseCalls == 1,
-          "authenticated upload should close the in-memory file once");
+  require(hostSpiiffsCloseCallsBeforeReset == 1,
+          "authenticated upload should close the in-memory file once before request reset");
 
   // Keep a distinct open-failure case: null handles must never produce the
   // authenticated success response above.

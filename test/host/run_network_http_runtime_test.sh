@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BUILD_DIR="$ROOT/.cache/network_http_runtime"
+BUILD_DIR="${HOST_HTTP_BUILD_DIR:-$ROOT/.cache/network_http_runtime}"
 LIB_DIR="$ROOT/.pio/libdeps/esp32dev/ESPAsyncWebServer"
 NANOPB_DIR="$ROOT/.pio/libdeps/esp32dev/Nanopb"
 PROTO_DIR="$ROOT/.pio/libdeps/esp32dev/domopool-proto/src"
@@ -43,8 +43,13 @@ INCLUDES=(
   -isystem "$BUILD_DIR"
 )
 CXXFLAGS=(-std=c++17 -DHOST -DARDUINO=10813)
+CFLAGS=(-w -DHOST)
+if [[ "${HOST_TEST_SANITIZE:-0}" == "1" ]]; then
+  CXXFLAGS+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  CFLAGS+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+fi
 
-cc -w -DHOST -I "$BUILD_DIR" -c "$BUILD_DIR/libb64/cencode.c" -o "$BUILD_DIR/obj/cencode.o"
+cc "${CFLAGS[@]}" -I "$BUILD_DIR" -c "$BUILD_DIR/libb64/cencode.c" -o "$BUILD_DIR/obj/cencode.o"
 
 SUPPORT_SRCS=(
   "$BUILD_DIR/support/AsyncTCP.cpp"
@@ -122,7 +127,7 @@ compile_proto_cxx() {
 compile_proto_c() {
   local source="$1"
   local output="$2"
-  cc -w -DHOST -I "$NANOPB_DIR" -I "$PROTO_DIR" -c "$source" -o "$output"
+  cc "${CFLAGS[@]}" -I "$NANOPB_DIR" -I "$PROTO_DIR" -c "$source" -o "$output"
 }
 
 PROTO_OBJECTS=("$BUILD_DIR/obj/pb_common.o" "$BUILD_DIR/obj/pb_encode.o" \

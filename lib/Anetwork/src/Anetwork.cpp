@@ -38,6 +38,55 @@ void callback(char *topic, byte *payload, unsigned int length)
     Serial.println();
 }
 
+struct UiUploadState
+{
+    bool finished;
+    bool failed;
+    char temporaryPath[64];
+    char destinationPath[257];
+};
+
+static UiUploadState *uiUploadState(AsyncWebServerRequest *request)
+{
+    return static_cast<UiUploadState *>(request->_tempObject);
+}
+
+static void failUiUpload(AsyncWebServerRequest *request, UiUploadState *state, int status)
+{
+    if (request->_tempFile)
+    {
+        request->_tempFile.close();
+    }
+    if (state != nullptr)
+    {
+        state->failed = true;
+        if (state->temporaryPath[0] != '\0')
+        {
+            SPIFFS.remove(state->temporaryPath);
+            state->temporaryPath[0] = '\0';
+        }
+    }
+    request->send(status);
+}
+
+static void cleanupUiUpload(AsyncWebServerRequest *request)
+{
+    UiUploadState *state = uiUploadState(request);
+    if (request->_tempFile)
+    {
+        request->_tempFile.close();
+    }
+    if (state != nullptr)
+    {
+        if (state->temporaryPath[0] != '\0')
+        {
+            SPIFFS.remove(state->temporaryPath);
+        }
+        free(state);
+        request->_tempObject = nullptr;
+    }
+}
+
 void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
 {
     AsyncWebServerResponse *existingResponse = request->getResponse();
@@ -45,54 +94,91 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
     {
         return;
     }
-    if (!index)
+
+    UiUploadState *state = uiUploadState(request);
+    if (index == 0 && state != nullptr)
+    {
+        failUiUpload(request, state, 400);
+        return;
+    }
+    if (state != nullptr && (state->finished || state->failed))
+    {
+        failUiUpload(request, state, 400);
+        return;
+    }
+
+    if (index == 0)
     {
         if (!allowedUploadName(filename.c_str()))
         {
             request->send(400);
             return;
         }
-        Serial.println("UploadStart: " + filename);
-        // open the file on first call and store the file handle in the request object
-        request->_tempFile = SPIFFS.open("/" + filename, "w");
-        if (!request->_tempFile)
+        state = static_cast<UiUploadState *>(calloc(1, sizeof(UiUploadState)));
+        if (state == nullptr)
         {
             request->send(500);
             return;
         }
+        request->_tempObject = state;
+        request->onDisconnect([request]()
+                              { cleanupUiUpload(request); });
+        snprintf(state->temporaryPath, sizeof(state->temporaryPath), "/.upload-%p.tmp",
+                 static_cast<void *>(state));
+        snprintf(state->destinationPath, sizeof(state->destinationPath), "/%s", filename.c_str());
+        Serial.println("UploadStart: " + filename);
+        request->_tempFile = SPIFFS.open(state->temporaryPath, "w");
+        if (!request->_tempFile)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
     }
+    else if (state == nullptr)
+    {
+        request->send(400);
+        return;
+    }
+
     if (len)
     {
         if (index > SIZE_MAX - len || !uploadSizeAllowed(index + len))
         {
-            request->_tempFile.close();
-            request->send(413);
+            failUiUpload(request, state, 413);
             return;
         }
-        // stream the incoming chunk to the opened file
+        if (!request->_tempFile)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
         if (request->_tempFile.write(data, len) != len)
         {
-            request->_tempFile.close();
-            request->send(500);
+            failUiUpload(request, state, 500);
             return;
         }
     }
     if (final)
     {
-        if (!request->_tempFile)
+        if (state == nullptr || !request->_tempFile)
         {
-            request->send(500);
+            failUiUpload(request, state, 500);
             return;
         }
         if (request->_tempFile.size() == 0)
         {
-            request->_tempFile.close();
-            request->send(400);
+            failUiUpload(request, state, 400);
             return;
         }
         Serial.println("UploadEnd: " + filename + ",size: " + index + len);
-        // close the file handle as the upload is now done
         request->_tempFile.close();
+        if (!SPIFFS.rename(state->temporaryPath, state->destinationPath))
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
+        state->temporaryPath[0] = '\0';
+        state->finished = true;
         request->send(200);
     }
 }
@@ -317,6 +403,7 @@ void startOTA()
 
 void startServer(domopool_Config &config)
 {
+    postEnabled = config.network.allow_post;
     // Serving pages
     // root
     server.on(

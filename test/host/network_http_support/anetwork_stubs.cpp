@@ -13,6 +13,8 @@ ArduinoOTAStub ArduinoOTA;
 SPIFFSClass SPIFFS;
 
 int hostSpiiffsOpenCalls = 0;
+int hostSpiiffsRenameCalls = 0;
+int hostSpiiffsRemoveCalls = 0;
 int hostSaveConfigurationCalls = 0;
 int hostStartRelayCalls = 0;
 int hostStopRelayCalls = 0;
