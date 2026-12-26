@@ -60,7 +60,13 @@ void states2doc(domopool_Config &, JsonDocument &) {}
 void temps2doc(domopool_Config &, JsonDocument &) {}
 
 void resetSensorsTempAddr(domopool_Config &) { ++hostResetSensorsTempAddrCalls; }
+int hostDisplayProgressCalls = 0;
+int hostDisplayProgressPercent = -1;
+
 void displayProgressBarText(String, uint32_t) {}
-void displayProgressBar(int, uint32_t) {}
+void displayProgressBar(int percent, uint32_t) {
+  ++hostDisplayProgressCalls;
+  hostDisplayProgressPercent = percent;
+}
 
 extern "C" const char *esp_get_idf_version() { return "host-test"; }

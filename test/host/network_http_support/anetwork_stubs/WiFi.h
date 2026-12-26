@@ -6,7 +6,8 @@
 
 class WiFiClassStub {
 public:
-  void begin(const char *, const char *) {}
+  int beginCalls = 0;
+  void begin(const char *, const char *) { ++beginCalls; }
   int waitForConnectResult() { return WL_CONNECTED; }
   bool isConnected() const { return true; }
   void disconnect() {}

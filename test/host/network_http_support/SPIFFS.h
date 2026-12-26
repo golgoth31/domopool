@@ -67,7 +67,14 @@ private:
 class SPIFFSClass : public fs::FS {
 public:
   SPIFFSClass() : fs::FS(fs::FSImplPtr()) {}
-  bool begin(bool = false) { return true; }
+  int beginCalls = 0;
+  bool lastFormat = false;
+  bool beginResult = true;
+  bool begin(bool format = false) {
+    ++beginCalls;
+    lastFormat = format;
+    return beginResult;
+  }
 
   File open(const char *, const char *) { return openFile(); }
   File open(const String &, const char *) { return openFile(); }
