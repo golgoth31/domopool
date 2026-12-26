@@ -39,19 +39,56 @@ void callback(char *topic, byte *payload, unsigned int length)
 
 void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
 {
+    AsyncWebServerResponse *existingResponse = request->getResponse();
+    if (existingResponse != nullptr && existingResponse->code() != 200)
+    {
+        return;
+    }
     if (!index)
     {
+        if (!allowedUploadName(filename.c_str()))
+        {
+            request->send(400);
+            return;
+        }
         Serial.println("UploadStart: " + filename);
         // open the file on first call and store the file handle in the request object
         request->_tempFile = SPIFFS.open("/" + filename, "w");
+        if (!request->_tempFile)
+        {
+            request->send(500);
+            return;
+        }
     }
     if (len)
     {
+        if (index > SIZE_MAX - len || !uploadSizeAllowed(index + len))
+        {
+            request->_tempFile.close();
+            request->send(413);
+            return;
+        }
         // stream the incoming chunk to the opened file
-        request->_tempFile.write(data, len);
+        if (request->_tempFile.write(data, len) != len)
+        {
+            request->_tempFile.close();
+            request->send(500);
+            return;
+        }
     }
     if (final)
     {
+        if (!request->_tempFile)
+        {
+            request->send(500);
+            return;
+        }
+        if (request->_tempFile.size() == 0)
+        {
+            request->_tempFile.close();
+            request->send(400);
+            return;
+        }
         Serial.println("UploadEnd: " + filename + ",size: " + index + len);
         // close the file handle as the upload is now done
         request->_tempFile.close();
@@ -349,6 +386,16 @@ void startServer(domopool_Config &config)
         [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
+            {
+                return;
+            }
+            AsyncWebServerResponse *uploadResponse = request->getResponse();
+            if (uploadResponse == nullptr)
+            {
+                request->send(400);
+                return;
+            }
+            if (uploadResponse->code() != 200)
             {
                 return;
             }
