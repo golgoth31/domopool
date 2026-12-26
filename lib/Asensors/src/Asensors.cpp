@@ -116,7 +116,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (twout_bool)
             {
-                if (formatDeviceAddress(deviceAddress, config.sensors.twout.addr,
+                if (storeDeviceAddress(deviceAddress, config.sensors.twout.addr,
                                         sizeof(config.sensors.twout.addr)))
                 {
                     config.sensors.twout.init = true;
@@ -138,7 +138,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                     sensorPrefKey(key, sizeof(key), twout, i);
                     sensPrefs.putUChar(key, deviceAddress[i]);
                 }
-                if (formatDeviceAddress(deviceAddress, config.sensors.twout.addr,
+                if (storeDeviceAddress(deviceAddress, config.sensors.twout.addr,
                                         sizeof(config.sensors.twout.addr)))
                 {
                     config.sensors.twout.init = true;
@@ -160,7 +160,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (tamb_bool)
             {
-                if (formatDeviceAddress(deviceAddress, config.sensors.tamb.addr,
+                if (storeDeviceAddress(deviceAddress, config.sensors.tamb.addr,
                                         sizeof(config.sensors.tamb.addr)))
                 {
                     config.sensors.tamb.init = true;
@@ -183,7 +183,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                     sensorPrefKey(key, sizeof(key), tamb, i);
                     sensPrefs.putUChar(key, deviceAddress[i]);
                 }
-                if (formatDeviceAddress(deviceAddress, config.sensors.tamb.addr,
+                if (storeDeviceAddress(deviceAddress, config.sensors.tamb.addr,
                                         sizeof(config.sensors.tamb.addr)))
                 {
                     config.sensors.tamb.init = true;
@@ -206,7 +206,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                 if (twin_bool)
                 {
-                    if (formatDeviceAddress(deviceAddress, config.sensors.twin.addr,
+                    if (storeDeviceAddress(deviceAddress, config.sensors.twin.addr,
                                             sizeof(config.sensors.twin.addr)))
                     {
                         config.sensors.twin.init = true;
@@ -230,7 +230,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                         sensorPrefKey(key, sizeof(key), twin, i);
                         sensPrefs.putUChar(key, deviceAddress[i]);
                     }
-                    if (formatDeviceAddress(deviceAddress, config.sensors.twin.addr,
+                    if (storeDeviceAddress(deviceAddress, config.sensors.twin.addr,
                                             sizeof(config.sensors.twin.addr)))
                     {
                         config.sensors.twin.init = true;

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 inline bool formatDeviceAddress(const uint8_t address[8], char *destination, size_t capacity)
 {
@@ -17,4 +18,22 @@ inline bool formatDeviceAddress(const uint8_t address[8], char *destination, siz
                                  static_cast<unsigned int>(address[6]),
                                  static_cast<unsigned int>(address[7]));
     return written >= 0 && static_cast<size_t>(written) < capacity;
+}
+
+inline bool storeDeviceAddress(const uint8_t address[8], char *destination, size_t capacity)
+{
+    char temporary[32];
+    if (!formatDeviceAddress(address, temporary, sizeof(temporary)))
+    {
+        return false;
+    }
+
+    const size_t length = strlen(temporary);
+    if (length >= capacity)
+    {
+        return false;
+    }
+
+    memcpy(destination, temporary, length + 1);
+    return true;
 }
