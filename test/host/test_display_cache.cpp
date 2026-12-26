@@ -105,9 +105,17 @@ int main()
         }
     }
 
+    forceBaseline(config);
+    before = tft.draws.size();
+    expect(pressureText() == " 1.00 Bar", "pressure baseline uses the initial accuracy");
+    config.sensors.wp.v_accuracy = 500;
+    displaySensors(config);
+    expect(tft.draws.size() > before, "changing only sensors.wp.v_accuracy invalidates the display cache");
+    expect(pressureText() == " 2.00 Bar", "pressure display is rescaled after changing only v_accuracy");
+
     if (failures == 0)
     {
-        std::cout << "OK: display cache invalidation and pressure prefix checks passed\n";
+        std::cout << "OK: display cache invalidation, pressure rescaling, and prefix checks passed\n";
     }
     return failures == 0 ? 0 : 1;
 }

@@ -212,6 +212,7 @@ void displaySensors(domopool_Config &config)
     static float lastTamb = -999;
     static float lastPh = -999;
     static uint32_t lastWp = 0xFFFFFFFF;
+    static uint32_t lastWpVAccuracy = 0xFFFFFFFF;
     static uint32_t lastWpMin = 0xFFFFFFFF;
     static uint32_t lastWpMax = 0xFFFFFFFF;
     static float lastTwMin = -999;
@@ -224,6 +225,7 @@ void displaySensors(domopool_Config &config)
         lastTamb == config.metrics.tamb &&
         lastPh == config.metrics.ph &&
         lastWp == config.metrics.wp &&
+        lastWpVAccuracy == config.sensors.wp.v_accuracy &&
         lastWpMin == config.limits.wp_min &&
         lastWpMax == config.limits.wp_max &&
         lastTwMin == config.limits.tw_min &&
@@ -238,6 +240,7 @@ void displaySensors(domopool_Config &config)
     lastTamb = config.metrics.tamb;
     lastPh = config.metrics.ph;
     lastWp = config.metrics.wp;
+    lastWpVAccuracy = config.sensors.wp.v_accuracy;
     lastWpMin = config.limits.wp_min;
     lastWpMax = config.limits.wp_max;
     lastTwMin = config.limits.tw_min;
