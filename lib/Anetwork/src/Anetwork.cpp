@@ -9,6 +9,14 @@ byte mac[] = {0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED};
 int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
 bool wifiEnabled = true;
+static const char *otaPassword = nullptr;
+static unsigned long lastMqttReconnectMs = 0;
+static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
+
+void setOtaPassword(const char *password)
+{
+    otaPassword = password;
+}
 
 void callback(char *topic, byte *payload, unsigned int length)
 {
@@ -248,13 +256,10 @@ void startOTA()
 
     // Hostname defaults to esp3232-[MAC]
     ArduinoOTA.setHostname("domopool");
-
-    // No authentication by default
-    // ArduinoOTA.setPassword("admin");
-
-    // Password can be set with it's md5 value as well
-    // MD5(admin) = 21232f297a57a5a743894a0e4a801fc3
-    // ArduinoOTA.setPasswordHash("21232f297a57a5a743894a0e4a801fc3");
+    if (otaPassword != nullptr && otaPassword[0] != '\0')
+    {
+        ArduinoOTA.setPassword(otaPassword);
+    }
     ArduinoOTA.setMdnsEnabled(true);
     ArduinoOTA
         .onStart([]()
@@ -784,9 +789,17 @@ void handleNetwork(domopool_Config &config)
         {
             if (!mqttClient.connected())
             {
-                reconnect();
+                unsigned long nowMs = millis();
+                if (lastMqttReconnectMs == 0 || nowMs - lastMqttReconnectMs >= MQTT_RECONNECT_INTERVAL_MS)
+                {
+                    lastMqttReconnectMs = nowMs == 0 ? 1 : nowMs;
+                    reconnect();
+                }
             }
-            // mqttClient.loop();
+            else
+            {
+                mqttClient.loop();
+            }
         }
         else
         {

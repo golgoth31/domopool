@@ -1,2 +1,3 @@
 const char* ssid = "yourNetworkName";
 const char* password =  "yourNetworkPass";
+const char* otaPassword = "yourOtaPass";

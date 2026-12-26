@@ -57,12 +57,14 @@ void setup(void)
 {
     // start serial port
     Serial.begin(115200);
-    while (!Serial)
+    unsigned long serialWaitStart = millis();
+    while (!Serial && (millis() - serialWaitStart) < 2000)
     {
-        ; // wait for serial port to connect. Needed for native USB port only
+        delay(10);
     }
 
     initConfig();
+    setOtaPassword(otaPassword);
     pumpInit(config, filterPin, chPin, phPin);
     lightInit(lightPin);
 
@@ -121,11 +123,6 @@ void setup(void)
 
 void loop(void)
 {
-    if (millis() - lastReadingTime < 0)
-    {
-        lastReadingTime = millis();
-    }
-
     displayPressed(config);
     handleNetwork(config);
 

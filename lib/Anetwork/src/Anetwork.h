@@ -25,6 +25,7 @@
 #define DOMOPOOL_STR_EXPAND(tok) #tok
 #define DOMOPOOL_STR(tok) DOMOPOOL_STR_EXPAND(tok)
 bool checkIP(const char *ip);
+void setOtaPassword(const char *password);
 bool startNetwork(const char *ssid, const char *password, domopool_Config &config);
 void restartNetwork(const char *ssid, const char *password, domopool_Config &config);
 void handleNetwork(domopool_Config &config);

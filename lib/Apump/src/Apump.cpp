@@ -226,22 +226,28 @@ void setFilterState(domopool_Config &config, int hour)
     //     chOn = false;
     // }
 
-    // Apply states to relay
+    // Apply states to relay only on transitions
     if (fOn)
     {
-        Serial.println(F("[Filter] On"));
-        digitalWrite(pumpFilterRelayPin, LOW);
-        config.states.filter_on = true;
-        delay(500);
-        if (chOn)
+        if (!config.states.filter_on)
         {
-            digitalWrite(pumpChRelayPin, LOW);
-            config.states.ch_on = true;
+            Serial.println(F("[Filter] On"));
+            digitalWrite(pumpFilterRelayPin, LOW);
+            config.states.filter_on = true;
+            delay(500);
         }
-        else
+        if (chOn != config.states.ch_on)
         {
-            digitalWrite(pumpChRelayPin, HIGH);
-            config.states.ch_on = false;
+            if (chOn)
+            {
+                digitalWrite(pumpChRelayPin, LOW);
+                config.states.ch_on = true;
+            }
+            else
+            {
+                digitalWrite(pumpChRelayPin, HIGH);
+                config.states.ch_on = false;
+            }
         }
 
         if (save_temp || (now() - pumpPrefs.getUInt("blank_ch", 0)) > 1800)
@@ -252,16 +258,19 @@ void setFilterState(domopool_Config &config, int hour)
     }
     else
     {
-        Serial.println(F("[Filter] Off"));
-        digitalWrite(pumpChRelayPin, HIGH);
-        config.states.ch_on = false;
-        delay(500);
-        digitalWrite(pumpFilterRelayPin, HIGH);
-        if (config.states.filter_on)
+        if (config.states.filter_on || config.states.ch_on)
         {
-            pumpPrefs.putFloat("saved_twater", config.metrics.saved_twater);
+            Serial.println(F("[Filter] Off"));
+            digitalWrite(pumpChRelayPin, HIGH);
+            config.states.ch_on = false;
+            delay(500);
+            digitalWrite(pumpFilterRelayPin, HIGH);
+            if (config.states.filter_on)
+            {
+                pumpPrefs.putFloat("saved_twater", config.metrics.saved_twater);
+            }
+            config.states.filter_on = false;
         }
-        config.states.filter_on = false;
         save_temp = false;
     }
 
