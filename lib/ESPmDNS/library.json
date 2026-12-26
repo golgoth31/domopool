@@ -1,0 +1,7 @@
+{
+  "name": "ESPmDNS",
+  "version": "1.0.0",
+  "description": "No-op replacement for the framework ESPmDNS library, to save flash",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

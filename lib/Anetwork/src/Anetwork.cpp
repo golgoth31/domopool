@@ -562,7 +562,7 @@ void startOTA()
     // Hostname defaults to esp3232-[MAC]
     ArduinoOTA.setHostname("domopool");
     ArduinoOTA.setPassword(otaPassword);
-    ArduinoOTA.setMdnsEnabled(true);
+    ArduinoOTA.setMdnsEnabled(false); // lib/ESPmDNS is a no-op stub
     ArduinoOTA
         .onStart([]()
                  {
