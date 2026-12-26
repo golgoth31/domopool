@@ -217,10 +217,7 @@ void loop(void)
 
     if (count_time_10min >= 60)
     {
-        if (config.pump.automatic)
-        {
-            getDS18B20(config, tempSensors);
-        }
+        getDS18B20(config, tempSensors);
         sendTempsMqtt(config);
 
         count_time_10min = 0;
