@@ -17,6 +17,7 @@ run_pure_test test_pump_safety \
   -Ilib/Apump/src test/host/test_pump_safety.cpp
 run_pure_test test_pressure_alarm \
   -Ilib/Asensors/src test/host/test_pressure_alarm.cpp
+run_pure_test test_config_validation -Ilib/Aconfig/src test/host/test_config_validation.cpp
 run_pure_test test_network_security \
   -Ilib/Anetwork/src test/host/test_network_security.cpp
 run_pure_test test_protobuf_body \
