@@ -1,4 +1,5 @@
 #include "Asensors.h"
+#include "PressureAlarm.h"
 #include <Wire.h>
 
 Preferences sensPrefs;
@@ -392,34 +393,28 @@ void getWP(domopool_Config &config, ADS1115 &ads)
     }
 
     // Check if we have a high water pressure value
-    if (wp >= (int32_t)config.limits.wp_max)
+    config.alarms.wp_high = highPressure(wp, config.limits.wp_max);
+    if (config.alarms.wp_high)
     {
-        config.alarms.wp_high = true;
         config.alarms.wp_value = config.metrics.wp;
     }
-    // else
-    // {
-    //     config.alarms.wp_high = false;
-    // }
 
-    if (config.states.filter_on)
+    if (clearLowPressure(config.states.filter_on, wp, config.limits.wp_min))
     {
-        if (wp <= (int32_t)config.limits.wp_min)
-        {
-            if (blankFilterStart == blankMaxNumber)
-            {
-                config.alarms.wp_low = true;
-                config.alarms.wp_value = config.metrics.wp;
-            }
-            else
-            {
-                blankFilterStart++;
-            }
-        }
+        config.alarms.wp_low = false;
+        blankFilterStart = 0;
     }
     else
     {
-        blankFilterStart = 0;
+        if (blankFilterStart == blankMaxNumber)
+        {
+            config.alarms.wp_low = true;
+            config.alarms.wp_value = config.metrics.wp;
+        }
+        else
+        {
+            blankFilterStart++;
+        }
     }
 
     // if (config.tests.enabled)
