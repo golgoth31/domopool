@@ -4,6 +4,72 @@ import sys
 from pathlib import Path
 
 
+LOOP_WORK_INVENTORY = {
+    "display": (
+        "displayPressed",
+        "displaySensors",
+        "displayDate",
+        "displayWifi",
+        "displayServices",
+        "displayProgressBar",
+        "displayRelay",
+        "displayPageMain",
+    ),
+    "network": (
+        "handleNetwork",
+        "restartNetwork",
+        "sendTempsMqtt",
+        "sendMetricsMqtt",
+        "sendAlarmsMqtt",
+        "sendStatesMqtt",
+    ),
+    "sensor": ("getWP", "getDS18B20"),
+    "preferences-configuration": (
+        "configNeedsReload",
+        "pref2config",
+        "config2pref",
+        "loadDefaultConfig",
+        "initConfigData",
+        "saveConfiguration",
+    ),
+    "relay": ("setLightState", "setFilterState", "setPhState"),
+    "time": ("setSytemTime",),
+}
+
+# Kept independent of LOOP_WORK_INVENTORY so the mutation checks can detect an
+# accidental omission from the validator's inventory.
+EXPECTED_LOOP_WORK_CALLS = frozenset(
+    {
+        "displayPressed",
+        "displaySensors",
+        "displayDate",
+        "displayWifi",
+        "displayServices",
+        "displayProgressBar",
+        "displayRelay",
+        "displayPageMain",
+        "handleNetwork",
+        "restartNetwork",
+        "sendTempsMqtt",
+        "sendMetricsMqtt",
+        "sendAlarmsMqtt",
+        "sendStatesMqtt",
+        "getWP",
+        "getDS18B20",
+        "configNeedsReload",
+        "pref2config",
+        "config2pref",
+        "loadDefaultConfig",
+        "initConfigData",
+        "saveConfiguration",
+        "setLightState",
+        "setFilterState",
+        "setPhState",
+        "setSytemTime",
+    }
+)
+
+
 def block_bounds(source, opening):
     start = source.find("{", opening)
     if start < 0:
@@ -26,9 +92,35 @@ def function_bounds(source, name):
     return block_bounds(source, match.end())
 
 
-def main():
-    root = Path(__file__).resolve().parents[2]
-    source = (root / "src/main.cpp").read_text()
+def final_statement(source):
+    statements = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(source):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == ";" and depth == 0:
+            statement = source[start : index + 1]
+            if statement.strip():
+                offset = start + len(statement) - len(statement.lstrip())
+                statements.append((statement.strip(), offset))
+            start = index + 1
+
+    trailing = source[start:]
+    if trailing.strip():
+        offset = start + len(trailing) - len(trailing.lstrip())
+        statements.append((trailing.strip(), offset))
+    return statements[-1] if statements else None
+
+
+def call_pattern(names):
+    alternatives = "|".join(re.escape(name) for name in names)
+    return rf"\b(?:{alternatives})\s*\("
+
+
+def validate_source(source):
     errors = []
 
     def require(condition, message):
@@ -45,9 +137,7 @@ def main():
     require(setup_bounds is not None, "setup() must exist")
     require(loop_bounds is not None, "loop() must exist")
     if setup_bounds is None or loop_bounds is None:
-        for error in errors:
-            print(f"FAIL: {error}", file=sys.stderr)
-        return 1
+        return errors
 
     setup = source[slice(*setup_bounds)]
     assignment = re.search(r"\bconfigReady\s*=\s*initConfig\s*\(\s*\)\s*;", setup)
@@ -79,14 +169,22 @@ def main():
         if guard_bounds:
             guard_start, guard_end = guard_bounds
             guard = setup[guard_start:guard_end]
+            fatal_message = "[Conf] fatal: preferences unavailable"
+            fatal_position = guard.find(fatal_message)
             require(
-                "[Conf] fatal: preferences unavailable" in guard,
+                fatal_position >= 0,
                 "setup() must report fatal preferences unavailability",
             )
+            setup_return = final_statement(guard)
             require(
-                re.search(r"\breturn\s*;", guard) is not None,
-                "the setup configReady guard must return on failure",
+                setup_return is not None and setup_return[0] == "return;",
+                "setup configReady guard final statement must be an unconditional return;",
             )
+            if fatal_position >= 0 and setup_return is not None:
+                require(
+                    fatal_position < setup_return[1],
+                    "setup configReady fatal message must precede the final return",
+                )
 
             setup_work = {
                 "display": r"\b(?:initDisplay|display2boot)\s*\(",
@@ -115,34 +213,103 @@ def main():
             guard_start, guard_end = guard_bounds
             guard = loop[guard_start:guard_end]
             delay = re.search(r"\bdelay\s*\(\s*1000\s*\)\s*;", guard)
-            return_statement = re.search(r"\breturn\s*;", guard)
+            loop_return = final_statement(guard)
             require(delay is not None, "the loop configReady guard must delay for 1000 ms")
-            require(return_statement is not None, "the loop configReady guard must return")
-            if delay and return_statement:
+            require(
+                loop_return is not None and loop_return[0] == "return;",
+                "loop configReady guard final statement must be an unconditional return;",
+            )
+            if delay and loop_return is not None:
                 require(
-                    delay.start() < return_statement.start(),
-                    "the loop configReady guard must delay before returning",
+                    delay.start() < loop_return[1],
+                    "the loop configReady guard must delay before the final return",
                 )
 
-            loop_work = {
-                "network": r"\b(?:handleNetwork|restartNetwork|sendTempsMqtt|sendMetricsMqtt|sendAlarmsMqtt|sendStatesMqtt)\s*\(",
-                "sensor": r"\b(?:getWP|getDS18B20)\s*\(",
-                "preferences-configuration": r"\b(?:configNeedsReload|pref2config|config2pref|loadDefaultConfig|initConfigData|saveConfiguration)\s*\(",
-                "relay": r"\b(?:setLightState|setFilterState|setPhState)\s*\(",
-            }
-            for category, pattern in loop_work.items():
-                for call in re.finditer(pattern, loop):
+            for category, names in LOOP_WORK_INVENTORY.items():
+                for call in re.finditer(call_pattern(names), loop):
                     require(
                         call.start() >= guard_end,
                         f"loop() {category} work must follow the configReady guard",
                     )
 
+    return errors
+
+
+def mutation_errors(source):
+    errors = []
+
+    def require(condition, message):
+        if not condition:
+            errors.append(message)
+
+    def require_rejected(mutated, description, expected_error):
+        require(mutated != source, f"{description} mutation could not be constructed")
+        if mutated != source:
+            require(
+                any(expected_error in error for error in validate_source(mutated)),
+                f"{description} mutation was not rejected with: {expected_error}",
+            )
+
+    conditional_setup = source.replace(
+        '        Serial.println(F("[Conf] fatal: preferences unavailable"));\n'
+        "        return;",
+        '        Serial.println(F("[Conf] fatal: preferences unavailable"));\n'
+        "        if (configReady) return;",
+        1,
+    )
+    require_rejected(
+        conditional_setup,
+        "conditional setup return",
+        "setup configReady guard final statement",
+    )
+
+    conditional_loop = source.replace(
+        "        delay(1000);\n        return;",
+        "        delay(1000);\n"
+        "        if (configReady)\n"
+        "        {\n"
+        "            return;\n"
+        "        }",
+        1,
+    )
+    require_rejected(
+        conditional_loop,
+        "conditional loop return",
+        "loop configReady guard final statement",
+    )
+
+    inventory_calls = {
+        name for names in LOOP_WORK_INVENTORY.values() for name in names
+    }
+    require(
+        inventory_calls == EXPECTED_LOOP_WORK_CALLS,
+        "loop work inventory does not match the complete expected call set",
+    )
+    for call in sorted(EXPECTED_LOOP_WORK_CALLS):
+        mutated = source.replace(
+            "        delay(1000);\n        return;",
+            f"        delay(1000);\n        {call}();\n        return;",
+            1,
+        )
+        require_rejected(
+            mutated,
+            f"loop {call} work",
+            "work must follow the configReady guard",
+        )
+
+    return errors
+
+
+def main():
+    root = Path(__file__).resolve().parents[2]
+    source = (root / "src/main.cpp").read_text()
+    errors = validate_source(source) + mutation_errors(source)
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
 
-    print("OK: config-ready setup and loop guards passed")
+    print("OK: config-ready guards, final returns, and work-inventory mutations passed")
     return 0
 
 
