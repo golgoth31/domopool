@@ -29,6 +29,7 @@ static bool authorizeRequest(AsyncWebServerRequest *request)
     }
     if (!requiresAuth(request->url().c_str())) return true;
     if (otaPassword && otaPassword[0] &&
+        request->authType() == AsyncAuthType::AUTH_BASIC &&
         request->authenticate("domopool", otaPassword))
     {
         return true;
