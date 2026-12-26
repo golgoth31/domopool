@@ -1,4 +1,5 @@
 #include "Anetwork.h"
+#include "NetworkSecurity.h"
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -10,12 +11,30 @@ int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
 bool wifiEnabled = true;
 static const char *otaPassword = nullptr;
+static bool postEnabled = true;
 static unsigned long lastMqttReconnectMs = 0;
 static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
 
 void setOtaPassword(const char *password)
 {
     otaPassword = password;
+}
+
+static bool authorizeRequest(AsyncWebServerRequest *request)
+{
+    if (request->method() == HTTP_POST && !postEnabled)
+    {
+        request->send(403);
+        return false;
+    }
+    if (!requiresAuth(request->url().c_str())) return true;
+    if (otaPassword && otaPassword[0] &&
+        request->authenticate("domopool", otaPassword))
+    {
+        return true;
+    }
+    request->requestAuthentication(AsyncAuthType::AUTH_BASIC);
+    return false;
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -341,6 +360,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", "OK");
             response->addHeader("Connection", "close");
             request->send(response);
@@ -351,6 +374,10 @@ void startServer(domopool_Config &config)
            uint8_t *data,
            size_t len, bool final)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleUploadUi(request, filename, index, data, len, final);
         });
 
@@ -361,6 +388,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -373,6 +404,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleBodyRelay(request, data, len, index, total);
         });
     server.on(
@@ -380,6 +415,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             unsetRelayAuto();
             request->send(200);
         });
@@ -390,6 +429,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -402,6 +445,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handlePumpTime(request, data, len, index, total);
         });
 
@@ -411,6 +458,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -423,6 +474,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleBodyMqtt(request, data, len, index, total);
         });
     server.on(
@@ -430,6 +485,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             startMqtt();
             request->send(200);
         });
@@ -438,6 +497,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             stopMqtt();
             request->send(200);
         });
@@ -448,6 +511,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [&config](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             resetSensorsTempAddr(config);
             saveConfiguration(config);
             request->send(200);
@@ -459,6 +526,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [&config](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             config.alarms = domopool_Alarms_init_default;
             config.alarms.has_ads1115 = true;
             config.alarms.has_mqtt = true;
@@ -473,6 +544,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -485,6 +560,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleBodyAnalogSensor(request, data, len, index, total);
         });
     server.on(
@@ -492,6 +571,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             enableWP();
             request->send(200);
         });
@@ -500,6 +583,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             disableWP();
             request->send(200);
         });
@@ -510,6 +597,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -522,6 +613,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleBodyADC(request, data, len, index, total);
         });
 
@@ -531,6 +626,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             if (request->getResponse() == nullptr)
             {
                 request->send(400);
@@ -543,6 +642,10 @@ void startServer(domopool_Config &config)
            size_t index,
            size_t total)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleBodyLimits(request, data, len, index, total);
         });
 
@@ -552,6 +655,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [&config](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             saveConfiguration(config);
             reboot();
             request->send(200);
@@ -563,6 +670,10 @@ void startServer(domopool_Config &config)
         HTTP_GET,
         [&config](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             uint8_t buffer[2048];
             size_t message_length;
             bool status;
@@ -586,14 +697,15 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [&config](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             resetConfig();
             reboot();
             request->send(200);
         });
 
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET,OPTIONS,POST");
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "access-control-allow-origin,content-type");
     server.onNotFound(
         [](AsyncWebServerRequest *request)
         {
@@ -775,6 +887,7 @@ void reconnect()
 
 void handleNetwork(domopool_Config &config)
 {
+    postEnabled = config.network.allow_post;
     if (WiFi.isConnected())
     {
         ArduinoOTA.handle();
