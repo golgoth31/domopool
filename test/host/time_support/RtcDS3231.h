@@ -70,13 +70,24 @@ public:
         lastError = setDateTimeError;
     }
 
-    void Enable32kHzPin(bool) {}
-    void SetSquareWavePin(DS3231SquareWavePin) {}
+    void Enable32kHzPin(bool)
+    {
+        ++enable32kHzPinCalls;
+        lastError = enable32kHzPinError;
+    }
+
+    void SetSquareWavePin(DS3231SquareWavePin)
+    {
+        ++setSquareWavePinCalls;
+        lastError = setSquareWavePinError;
+    }
 
     uint8_t beginError = 0;
     uint8_t setIsRunningError = 0;
     uint8_t getDateTimeError = 0;
     uint8_t setDateTimeError = 0;
+    uint8_t enable32kHzPinError = 0;
+    uint8_t setSquareWavePinError = 0;
     uint8_t lastError = 0;
     bool running = true;
     RtcDateTime dateTime{};
@@ -84,4 +95,6 @@ public:
     int getDateTimeCalls = 0;
     int setDateTimeCalls = 0;
     int setIsRunningCalls = 0;
+    int enable32kHzPinCalls = 0;
+    int setSquareWavePinCalls = 0;
 };

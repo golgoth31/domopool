@@ -5,6 +5,7 @@
 tm timedata;
 RtcDateTime rdt;
 static domopool_Config *rtcConfig = nullptr;
+static domopool_Config *ntpConfig = nullptr;
 
 RtcDS3231<TwoWire>
     RTC(Wire);
@@ -81,7 +82,15 @@ time_t getNTPTime()
 {
     if (!getLocalTime(&timedata))
     {
+        if (ntpConfig != nullptr)
+        {
+            ntpConfig->states.ntp = false;
+        }
         return 0;
+    }
+    if (ntpConfig != nullptr)
+    {
+        ntpConfig->states.ntp = true;
     }
     tmElements_t tmElem;
     tmElem.Day = timedata.tm_mday;
@@ -135,7 +144,7 @@ time_t getCurrentTime()
 
 void formatCurrentTime(char *buf, size_t len)
 {
-    time_t utc = now();
+    time_t utc = time(nullptr);
     struct tm utcTime;
     gmtime_r(&utc, &utcTime);
     snprintf(buf, len, "%04d-%02d-%02dT%02d:%02d:%02dZ",
@@ -153,6 +162,7 @@ String getCurrentTimeAsString()
 void initSystemTime(domopool_Config &config, int sda, int scl)
 {
     rtcConfig = &config;
+    ntpConfig = &config;
     configTime(
         config.network.ntp.timezone,
         config.network.ntp.day_light,
@@ -161,26 +171,54 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
     delay(2000);
     // Wire.begin(35, 34, 400000);
     RTC.Begin(sda, scl);
-    if (RTC.LastError() == 0 && !RTC.GetIsRunning())
+    uint8_t rtcError = RTC.LastError();
+    auto captureRtcError = [&rtcError]()
+    {
+        if (rtcError == 0)
+        {
+            rtcError = RTC.LastError();
+        }
+    };
+    bool running = true;
+    if (rtcError == 0)
+    {
+        running = RTC.GetIsRunning();
+        captureRtcError();
+    }
+    if (rtcError == 0 && !running)
     {
         RTC.SetIsRunning(true);
+        captureRtcError();
     }
-    config.states.rtc = (RTC.LastError() == 0);
+    if (rtcError == 0)
+    {
+        RTC.Enable32kHzPin(false);
+        captureRtcError();
+        RTC.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
+        captureRtcError();
+    }
+
+    config.states.rtc = (rtcError == 0);
     config.alarms.rtc = !config.states.rtc;
     if (!config.states.rtc)
     {
         Serial.println(F("[Time] no rtc module"));
         Serial.print(F("[Time] RTC error: "));
-        Serial.println(RTC.LastError());
+        Serial.println(rtcError);
         setSyncProvider(getNTPTime);
     }
     else
     {
         Serial.println(F("[Time] RTC found"));
-        RTC.Enable32kHzPin(false);
-        RTC.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
         setSyncProvider(getRTCTime);
     }
     // setSyncInterval(3600);
     setSytemTime(config);
+
+    // SetDateTime() can clear LastError(), so retain initialization failures
+    // separately and evaluate the final state only after every init operation.
+    captureRtcError();
+    config.states.rtc = (rtcError == 0);
+    config.alarms.rtc = !config.states.rtc;
+    setSyncProvider(config.states.rtc ? getRTCTime : getNTPTime);
 }

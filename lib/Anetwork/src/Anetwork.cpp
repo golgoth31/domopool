@@ -28,12 +28,22 @@ static SemaphoreHandle_t configSnapshotMutex = nullptr;
 static unsigned long lastMqttReconnectMs = 0;
 static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
 
-static void ensureConfigSnapshotMutex()
+static bool ensureConfigSnapshotMutex()
 {
     if (configSnapshotMutex == nullptr)
     {
         configSnapshotMutex = xSemaphoreCreateMutex();
     }
+    return configSnapshotMutex != nullptr;
+}
+
+static bool takeConfigSnapshotMutex()
+{
+    if (!ensureConfigSnapshotMutex())
+    {
+        return false;
+    }
+    return xSemaphoreTake(configSnapshotMutex, portMAX_DELAY) == pdPASS;
 }
 
 void setOtaPassword(const char *password)
@@ -50,6 +60,14 @@ static void sendNetworkCommandResponse(AsyncWebServerRequest *request, NetworkCo
                                        int8_t relay = 0, uint32_t duration = 0)
 {
     request->send(enqueueNetworkCommand(type, relay, duration) ? 200 : 503);
+}
+
+template <typename Payload>
+static void sendNetworkPayloadCommandResponse(AsyncWebServerRequest *request,
+                                              NetworkCommandType type,
+                                              const Payload &payload)
+{
+    request->send(enqueueNetworkCommand(type, payload) ? 200 : 503);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -363,8 +381,7 @@ void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
         return;
     }
 
-    setPumpTime(pump.timing);
-    request->send(200);
+    sendNetworkPayloadCommandResponse(request, NetworkCommandType::PumpTime, pump.timing);
 }
 
 void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -374,8 +391,7 @@ void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
     {
         return;
     }
-    setMqtt(mqtt.server);
-    request->send(200);
+    sendNetworkPayloadCommandResponse(request, NetworkCommandType::MqttSet, mqtt);
 }
 
 void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -385,8 +401,7 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
     {
         return;
     }
-    setWP(sens);
-    request->send(200);
+    sendNetworkPayloadCommandResponse(request, NetworkCommandType::WpSet, sens);
 }
 
 void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -396,8 +411,7 @@ void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, si
     {
         return;
     }
-    setADC(sens);
-    request->send(200);
+    sendNetworkPayloadCommandResponse(request, NetworkCommandType::AdcSet, sens);
 }
 
 void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -407,8 +421,7 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
     {
         return;
     }
-    setLimits(limits);
-    request->send(200);
+    sendNetworkPayloadCommandResponse(request, NetworkCommandType::LimitsSet, limits);
 }
 
 bool checkIP(const char *ip)
@@ -485,8 +498,10 @@ void startOTA()
 
 void startServer(domopool_Config &config)
 {
-    ensureConfigSnapshotMutex();
-    xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
+    if (!takeConfigSnapshotMutex())
+    {
+        return;
+    }
     configSnapshot = config;
     xSemaphoreGive(configSnapshotMutex);
     postEnabled = config.network.allow_post;
@@ -700,8 +715,7 @@ void startServer(domopool_Config &config)
             {
                 return;
             }
-            startMqtt();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::MqttEnable);
         });
     server.on(
         "/api/v1/mqtt/disable",
@@ -712,8 +726,7 @@ void startServer(domopool_Config &config)
             {
                 return;
             }
-            stopMqtt();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::MqttDisable);
         });
 
     // sensors
@@ -779,8 +792,7 @@ void startServer(domopool_Config &config)
             {
                 return;
             }
-            enableWP();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::WpEnable);
         });
     server.on(
         "/api/v1/wp/disable",
@@ -791,8 +803,7 @@ void startServer(domopool_Config &config)
             {
                 return;
             }
-            disableWP();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::WpDisable);
         });
 
     // adc
@@ -877,7 +888,11 @@ void startServer(domopool_Config &config)
                 return;
             }
             domopool_Config snapshot;
-            xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
+            if (!takeConfigSnapshotMutex())
+            {
+                request->send(503);
+                return;
+            }
             snapshot = configSnapshot;
             xSemaphoreGive(configSnapshotMutex);
             uint8_t buffer[2048];
@@ -1167,8 +1182,9 @@ void handleNetwork(domopool_Config &config)
         stopNetwork();
         config.states.net_active = false;
     }
-    ensureConfigSnapshotMutex();
-    xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
-    configSnapshot = config;
-    xSemaphoreGive(configSnapshotMutex);
+    if (takeConfigSnapshotMutex())
+    {
+        configSnapshot = config;
+        xSemaphoreGive(configSnapshotMutex);
+    }
 }

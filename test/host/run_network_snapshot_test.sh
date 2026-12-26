@@ -168,17 +168,45 @@ from pathlib import Path
 import sys
 
 source = Path(sys.argv[1]).read_text()
+ensure_start = source.find("static bool ensureConfigSnapshotMutex()")
+take_start = source.find("static bool takeConfigSnapshotMutex()")
+if ensure_start < 0 or take_start < 0:
+    raise SystemExit("FAIL: snapshot mutex creation and take need checked helpers")
+helpers_end = source.index("static bool authorizeRequest", take_start)
+helpers = source[ensure_start:helpers_end]
+if "return configSnapshotMutex != nullptr;" not in helpers:
+    raise SystemExit("FAIL: snapshot mutex creation failure is not propagated")
+if "if (!ensureConfigSnapshotMutex())" not in helpers:
+    raise SystemExit("FAIL: snapshot take does not check mutex creation")
+if "xSemaphoreTake(configSnapshotMutex, portMAX_DELAY) == pdPASS" not in helpers:
+    raise SystemExit("FAIL: snapshot mutex take result is not checked")
+remainder = source[:ensure_start] + source[helpers_end:]
+if "xSemaphoreTake(configSnapshotMutex" in remainder:
+    raise SystemExit("FAIL: an unchecked snapshot mutex take remains")
+
 start = source.index("void startServer(domopool_Config &config)")
 prologue = source[start:source.index("    // Serving pages", start)]
-take = "xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);"
+take = "if (!takeConfigSnapshotMutex())"
 write = "configSnapshot = config;"
 give = "xSemaphoreGive(configSnapshotMutex);"
+if prologue.count(write) != 1 or not prologue.index(take) < prologue.index(write) < prologue.index(give):
+    raise SystemExit("FAIL: startServer snapshot write is not protected by a checked take")
 
-if prologue.count(write) != 1:
-    raise SystemExit("FAIL: expected one startServer snapshot initialization write")
-if take not in prologue or give not in prologue:
-    raise SystemExit("FAIL: startServer snapshot initialization is not mutex-protected")
-if not prologue.index(take) < prologue.index(write) < prologue.index(give):
-    raise SystemExit("FAIL: startServer snapshot write must be between mutex take and give")
-print("OK: startServer snapshot initialization is mutex-protected")
+get_start = source.index("            domopool_Config snapshot;")
+get_end = source.index("            uint8_t buffer[2048];", get_start)
+get_block = source[get_start:get_end]
+get_take = get_block.index(take)
+get_write = get_block.index("snapshot = configSnapshot;")
+get_give = get_block.index(give)
+if not get_take < get_write < get_give or "request->send(503);" not in get_block[get_take:get_write]:
+    raise SystemExit("FAIL: config GET must fail with 503 instead of copying without its mutex")
+
+handle_start = source.index("void handleNetwork(domopool_Config &config)")
+handle = source[handle_start:]
+handle_take = handle.index("if (takeConfigSnapshotMutex())")
+handle_write = handle.index(write, handle_take)
+handle_give = handle.index(give, handle_write)
+if not handle_take < handle_write < handle_give:
+    raise SystemExit("FAIL: handleNetwork snapshot copy is not protected by a checked take")
+print("OK: snapshot mutex creation/take failures are handled at every copy")
 PY

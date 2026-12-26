@@ -13,12 +13,14 @@ extern bool phInject;
 extern bool phOn;
 extern uint16_t ton;
 extern Preferences prefs;
+extern Preferences pumpPrefs;
 
 void initConfigData(domopool_Config &config);
 
 namespace {
 int failures = 0;
 uint32_t fakeMillis = 0;
+unsigned long fakeNow = 0;
 int relayStates[64];
 int relayWriteCounts[64];
 
@@ -187,19 +189,31 @@ void testPhWraparound()
     ton = 0;
 }
 
-void testBootClearsForcedTiming()
+void testBootClearsForcedRelays()
 {
     domopool_Config config{};
+    config.pump.force_filter = true;
+    config.pump.force_ch = true;
+    config.pump.force_ph = true;
     config.pump.force_duration = 123;
     config.pump.force_start_time = 456;
     config.alarms.reboot = true;
     prefs.clear();
+    prefs.putBool("forceFilter", true);
+    prefs.putBool("forceCH", true);
+    prefs.putBool("forcePH", true);
     prefs.putShort("forceDuration", 123);
     prefs.putUInt("forceStartTime", 456);
     prefs.putBool("reboot", true);
 
     initConfigData(config);
 
+    expect(!config.pump.force_filter && !config.pump.force_ch && !config.pump.force_ph,
+           "boot clears every in-memory forced-relay flag");
+    expect(!prefs.getBool("forceFilter", true) &&
+               !prefs.getBool("forceCH", true) &&
+               !prefs.getBool("forcePH", true),
+           "boot persists every forced-relay flag as false");
     expect(config.pump.force_duration == 0,
            "boot clears the in-memory forced duration");
     expect(config.pump.force_start_time == 0,
@@ -210,10 +224,83 @@ void testBootClearsForcedTiming()
            "boot persists a zero forced start time");
     expect(!config.alarms.reboot && !prefs.getBool("reboot", true),
            "boot clears the reboot flag in memory and preferences");
+
+    phInject = false;
+    phOn = false;
+    ton = 0;
+    resetRelays();
+    setFilterState(config, 12);
+    setPhState(config);
+
+    expect(!config.states.filter_on && !config.states.ch_on && !config.states.ph_on,
+           "cleared force flags cannot restart relays after boot");
+    expect(relayStates[pumpFilterRelayPin] == HIGH &&
+               relayStates[pumpChRelayPin] == HIGH &&
+               relayStates[pumpPhRelayPin] == HIGH,
+           "all relays remain physically off/HIGH after boot clearing");
+}
+
+void testBlankChUsesMonotonicTime()
+{
+    domopool_Config config = pumpConfig();
+    config.pump.automatic = true;
+    config.pump.recover = true;
+    config.pump.force_filter = false;
+    config.pump.force_ch = false;
+    resetRelays();
+    pumpPrefs.clear();
+    fakeMillis = 1000;
+    fakeNow = 100000;
+
+    setFilterState(config, 12);
+    expect(pumpPrefs.getUInt("blank_ch", 0) == fakeMillis,
+           "blank_ch records the monotonic millisecond timestamp");
+    expect(config.metrics.saved_twater == 14,
+           "blank_ch does not expire immediately when wall time is ahead");
+
+    fakeNow = 500000;
+    fakeMillis += 1800000;
+    setFilterState(config, 12);
+    expect(config.metrics.saved_twater == 14,
+           "blank_ch remains pending at exactly 1800 monotonic seconds despite clock adjustment");
+
+    fakeNow = 0;
+    fakeMillis += 1000;
+    setFilterState(config, 12);
+    expect(config.metrics.saved_twater == 20,
+           "blank_ch expires after 1800 monotonic seconds even when wall time moves backward");
+
+    fakeMillis = 0;
+    fakeNow = 0;
+    pumpPrefs.clear();
+}
+
+void testBootClearsBlankCh()
+{
+    domopool_Config config = pumpConfig();
+    pumpPrefs.clear();
+    pumpPrefs.putUInt("blank_ch", 123456);
+
+    pumpInit(config, 1, 2, 3);
+
+    expect(pumpPrefs.getUInt("blank_ch", UINT32_MAX) == 0,
+           "boot clears a persisted wall-clock blank_ch timestamp");
+
+    config.states.filter_on = true;
+    config.states.ch_on = true;
+    fakeMillis = 1801000;
+    fakeNow = 0;
+    resetRelays(LOW);
+    setFilterState(config, 12);
+    expect(config.metrics.saved_twater == 14,
+           "a cleared blank_ch interval cannot expire relative to the boot timestamp");
+
+    fakeMillis = 0;
+    pumpPrefs.clear();
 }
 } // namespace
 
-unsigned long now() { return 0; }
+unsigned long now() { return fakeNow; }
 unsigned long millis() { return fakeMillis; }
 void pinMode(int, int) {}
 void digitalWrite(int pin, int value)
@@ -231,7 +318,9 @@ int main()
     testBrokenPressureStillFailsClosed();
     testForcedRelayWraparound();
     testPhWraparound();
-    testBootClearsForcedTiming();
+    testBootClearsForcedRelays();
+    testBlankChUsesMonotonicTime();
+    testBootClearsBlankCh();
 
     if (failures != 0)
     {

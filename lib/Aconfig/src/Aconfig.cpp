@@ -282,9 +282,16 @@ void initConfigData(domopool_Config &config)
 {
     config.states.startup = true;
     config.states.filter_on = false;
+    config.states.ch_on = false;
     config.states.ph_on = false;
+    config.pump.force_filter = false;
+    config.pump.force_ch = false;
+    config.pump.force_ph = false;
     config.pump.force_duration = 0;
     config.pump.force_start_time = 0;
+    prefs.putBool("forceFilter", false);
+    prefs.putBool("forceCH", false);
+    prefs.putBool("forcePH", false);
     prefs.putShort("forceDuration", 0);
     prefs.putUInt("forceStartTime", 0);
     prefs.putBool("reboot", false);

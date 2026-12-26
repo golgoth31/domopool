@@ -14,6 +14,7 @@
 #include "Anetwork.h"
 #include "Aconfig.h"
 #include "Asensors.h"
+#include "NetworkCommands.h"
 
 WiFiClassStub WiFi;
 ArduinoOTAStub ArduinoOTA;
@@ -42,6 +43,12 @@ int hostDisableWPCalls = 0;
 int hostSetADCCalls = 0;
 int hostSetLimitsCalls = 0;
 int hostResetSensorsTempAddrCalls = 0;
+int8_t hostLastPumpTiming = -1;
+std::string hostLastMqttServer;
+uint32_t hostLastWPThreshold = 0;
+int hostLastADCMode = -1;
+uint32_t hostLastLimitsWpMin = 0;
+bool hostProduceOnStartRelay = false;
 size_t hostSerializeJsonWritten = 2;
 const char *hostSerializeJsonPayload = "{}";
 
@@ -86,10 +93,19 @@ bool startRelay(const int8_t relay, uint32_t duration)
 {
   ++hostStartRelayCalls;
   sideEffects.push_back(startEffect(relay, duration));
+  if (hostProduceOnStartRelay)
+  {
+    enqueueNetworkCommand(NetworkCommandType::RelayStart, relay, duration + 1);
+  }
   return true;
 }
 
-void setPumpTime(const int8_t) { ++hostSetPumpTimeCalls; }
+void setPumpTime(const int8_t timing)
+{
+  ++hostSetPumpTimeCalls;
+  hostLastPumpTiming = timing;
+  sideEffects.push_back("pumpTime:" + std::to_string(static_cast<int>(timing)));
+}
 
 void unsetRelayAuto()
 {
@@ -97,9 +113,22 @@ void unsetRelayAuto()
   sideEffects.push_back("autoDisable");
 }
 
-void startMqtt() { ++hostStartMqttCalls; }
-void stopMqtt() { ++hostStopMqttCalls; }
-void setMqtt(String) { ++hostSetMqttCalls; }
+void startMqtt()
+{
+  ++hostStartMqttCalls;
+  sideEffects.push_back("mqttEnable");
+}
+void stopMqtt()
+{
+  ++hostStopMqttCalls;
+  sideEffects.push_back("mqttDisable");
+}
+void setMqtt(String server)
+{
+  ++hostSetMqttCalls;
+  hostLastMqttServer = server.c_str();
+  sideEffects.push_back("mqttSet:" + hostLastMqttServer);
+}
 
 void resetConfig()
 {
@@ -113,11 +142,34 @@ void reboot()
   sideEffects.push_back("reboot");
 }
 
-void setWP(domopool_AnalogSensor &) { ++hostSetWPCalls; }
-void enableWP() { ++hostEnableWPCalls; }
-void disableWP() { ++hostDisableWPCalls; }
-void setADC(domopool_Sensors &) { ++hostSetADCCalls; }
-void setLimits(domopool_Limits &) { ++hostSetLimitsCalls; }
+void setWP(domopool_AnalogSensor &sensor)
+{
+  ++hostSetWPCalls;
+  hostLastWPThreshold = sensor.threshold;
+  sideEffects.push_back("wpSet:" + std::to_string(sensor.threshold));
+}
+void enableWP()
+{
+  ++hostEnableWPCalls;
+  sideEffects.push_back("wpEnable");
+}
+void disableWP()
+{
+  ++hostDisableWPCalls;
+  sideEffects.push_back("wpDisable");
+}
+void setADC(domopool_Sensors &sensors)
+{
+  ++hostSetADCCalls;
+  hostLastADCMode = sensors.adc_mode;
+  sideEffects.push_back("adcSet:" + std::to_string(sensors.adc_mode));
+}
+void setLimits(domopool_Limits &limits)
+{
+  ++hostSetLimitsCalls;
+  hostLastLimitsWpMin = limits.wp_min;
+  sideEffects.push_back("limitsSet:" + std::to_string(limits.wp_min));
+}
 void alarms2doc(domopool_Config &, JsonDocument &) {}
 void metrics2doc(domopool_Config &, JsonDocument &) {}
 void states2doc(domopool_Config &, JsonDocument &) {}
@@ -255,8 +307,112 @@ void expectEffects(const std::vector<std::string> &expected,
 
 } // namespace
 
-int main()
+int runContinuousProducerTest()
 {
+  domopool_Config config = domopool_Config_init_default;
+  config.network.allow_post = true;
+  config.network.mqtt.enabled = false;
+  startServer(config);
+  setOtaPassword("secret");
+  sideEffects.clear();
+  hostProduceOnStartRelay = true;
+
+  expectStatus(post("/api/v1/relay",
+                    relayBody(domopool_Relay_states_start,
+                              domopool_Relay_names_filter, 1)),
+               200, "continuous-producer initial command was not accepted");
+  handleNetwork(config);
+  hostProduceOnStartRelay = false;
+
+  require(hostStartRelayCalls == 8,
+          "one handleNetwork pass did not bound work to the queue capacity");
+  std::vector<std::string> expected;
+  for (uint32_t duration = 1; duration <= 8; ++duration)
+  {
+    expected.push_back(startEffect(domopool_Relay_names_filter, duration));
+  }
+  expectEffects(expected, "continuous producer changed the bounded FIFO order");
+
+  sideEffects.clear();
+  handleNetwork(config);
+  require(hostStartRelayCalls == 9,
+          "the command left by the bounded pass did not run on the next pass");
+  expectEffects({startEffect(domopool_Relay_names_filter, 9)},
+                "bounded pass did not leave exactly one continuous-producer command");
+  std::puts("OK: continuous-producer queue bound tests passed");
+  return 0;
+}
+
+int runTerminalCommandTest(bool resetConfig)
+{
+  domopool_Config config = domopool_Config_init_default;
+  config.network.allow_post = true;
+  config.network.mqtt.enabled = false;
+  config.alarms.mqtt.metrics = true;
+  config.alarms.has_ads1115 = false;
+  config.alarms.has_mqtt = false;
+  startServer(config);
+  setOtaPassword("secret");
+  sideEffects.clear();
+
+  expectStatus(post("/api/v1/relay",
+                    relayBody(domopool_Relay_states_start,
+                              domopool_Relay_names_filter, 77)),
+               200, "command before terminal request was not accepted");
+  expectStatus(post(resetConfig ? "/api/v1/config/reset" : "/api/v1/reboot"),
+               200, "terminal request was not accepted");
+  expectNoSideEffects("terminal request ran in its HTTP callback");
+  expectStatus(post("/api/v1/auto/disable"), 503,
+               "new command was accepted while reboot was pending");
+  expectStatus(post("/api/v1/relay",
+                    relayBody(domopool_Relay_states_start,
+                              domopool_Relay_names_filter, 78)),
+               503, "new relay command was accepted while reboot was pending");
+
+  // Simulate a producer that won the race just before terminal pending became
+  // visible. Draining must still stop at the terminal command.
+  NetworkCommandMessage behind{};
+  behind.type = NetworkCommandType::AutoDisable;
+  require(xQueueSend(NetworkCommandsDetail::queue(), &behind, 0) == pdPASS,
+          "could not arrange the terminal-order fixture");
+  handleNetwork(config);
+
+  if (resetConfig)
+  {
+    expectEffects({startEffect(domopool_Relay_names_filter, 77),
+                   "resetConfig", "reboot"},
+                  "ResetConfig did not stop draining at the terminal command");
+  }
+  else
+  {
+    expectEffects({startEffect(domopool_Relay_names_filter, 77),
+                   "save:1:0:0", "reboot"},
+                  "Reboot did not stop draining at the terminal command");
+  }
+  std::puts(resetConfig ? "OK: ResetConfig terminal queue tests passed"
+                        : "OK: Reboot terminal queue tests passed");
+  return 0;
+}
+
+int main(int argc, char **argv)
+{
+  if (argc == 2)
+  {
+    const std::string mode = argv[1];
+    if (mode == "--continuous")
+    {
+      return runContinuousProducerTest();
+    }
+    if (mode == "--reboot-terminal")
+    {
+      return runTerminalCommandTest(false);
+    }
+    if (mode == "--reset-terminal")
+    {
+      return runTerminalCommandTest(true);
+    }
+  }
+
   domopool_Config config = domopool_Config_init_default;
   config.network.allow_post = true;
   config.network.mqtt.enabled = false;
@@ -298,28 +454,90 @@ int main()
               !config.alarms.has_mqtt,
           "HTTP alarm reset mutated config before handleNetwork");
 
-  expectStatus(post("/api/v1/reboot"), 200, "reboot was not accepted");
-  expectNoSideEffects("reboot or its save ran before handleNetwork");
-
-  // The mixed queue must drain in FIFO order. The two save records also prove
-  // that sensor reset saves the old alarm state and that alarm reset is applied
-  // before the reboot request saves the configuration.
+  // The mixed queue must drain in FIFO order, and sensor reset must save the
+  // old alarm state before the alarm reset is applied.
   handleNetwork(config);
   expectEffects({startEffect(relayId, 30), "autoDisable", stopEffect(relayId),
-                 "resetSensors", "save:1:0:0", "save:0:1:1", "reboot"},
+                 "resetSensors", "save:1:0:0"},
                 "mixed command queue did not drain in FIFO order");
-
   sideEffects.clear();
   handleNetwork(config);
   expectNoSideEffects("drained commands ran a second time");
 
-  // Config reset has its own queued reset/reboot sequence and no HTTP effect.
-  expectStatus(post("/api/v1/config/reset"), 200,
-               "config reset was not accepted");
-  expectNoSideEffects("config reset or reboot ran before handleNetwork");
+  domopool_Pump pump = domopool_Pump_init_default;
+  pump.timing = domopool_Pump_timing_full_day;
+  expectStatus(post("/api/v1/pump/time", encodeProto(pump, domopool_Pump_fields)),
+               200, "pump time was not accepted");
+  expectNoSideEffects("pump time ran before handleNetwork");
   handleNetwork(config);
-  expectEffects({"resetConfig", "reboot"},
-                "config reset did not drain in reset/reboot order");
+  require(hostSetPumpTimeCalls == 1 &&
+              hostLastPumpTiming == domopool_Pump_timing_full_day,
+          "queued pump time did not retain its typed payload");
+  sideEffects.clear();
+
+  domopool_Mqtt mqtt = domopool_Mqtt_init_default;
+  std::snprintf(mqtt.server, sizeof(mqtt.server), "%s", "mqtt.deferred");
+  expectStatus(post("/api/v1/mqtt/set", encodeProto(mqtt, domopool_Mqtt_fields)),
+               200, "MQTT set was not accepted");
+  expectNoSideEffects("MQTT set ran before handleNetwork");
+  handleNetwork(config);
+  require(hostSetMqttCalls == 1 && hostLastMqttServer == "mqtt.deferred",
+          "queued MQTT set did not retain its typed payload");
+  sideEffects.clear();
+
+  expectStatus(post("/api/v1/mqtt/enable"), 200, "MQTT enable was not accepted");
+  expectNoSideEffects("MQTT enable ran before handleNetwork");
+  handleNetwork(config);
+  require(hostStartMqttCalls == 1, "queued MQTT enable did not run exactly once");
+  sideEffects.clear();
+
+  expectStatus(post("/api/v1/mqtt/disable"), 200, "MQTT disable was not accepted");
+  expectNoSideEffects("MQTT disable ran before handleNetwork");
+  handleNetwork(config);
+  require(hostStopMqttCalls == 1, "queued MQTT disable did not run exactly once");
+  sideEffects.clear();
+
+  domopool_AnalogSensor analog = domopool_AnalogSensor_init_default;
+  analog.threshold = 123456;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               200, "WP set was not accepted");
+  expectNoSideEffects("WP set ran before handleNetwork");
+  handleNetwork(config);
+  require(hostSetWPCalls == 1 && hostLastWPThreshold == 123456,
+          "queued WP set did not retain its typed payload");
+  sideEffects.clear();
+
+  expectStatus(post("/api/v1/wp/enable"), 200, "WP enable was not accepted");
+  expectNoSideEffects("WP enable ran before handleNetwork");
+  handleNetwork(config);
+  require(hostEnableWPCalls == 1, "queued WP enable did not run exactly once");
+  sideEffects.clear();
+
+  expectStatus(post("/api/v1/wp/disable"), 200, "WP disable was not accepted");
+  expectNoSideEffects("WP disable ran before handleNetwork");
+  handleNetwork(config);
+  require(hostDisableWPCalls == 1, "queued WP disable did not run exactly once");
+  sideEffects.clear();
+
+  domopool_Sensors sensors = domopool_Sensors_init_default;
+  sensors.adc_mode = 2;
+  expectStatus(post("/api/v1/adc/set", encodeProto(sensors, domopool_Sensors_fields)),
+               200, "ADC set was not accepted");
+  expectNoSideEffects("ADC set ran before handleNetwork");
+  handleNetwork(config);
+  require(hostSetADCCalls == 1 && hostLastADCMode == 2,
+          "queued ADC set did not retain its typed payload");
+  sideEffects.clear();
+
+  domopool_Limits limits = domopool_Limits_init_default;
+  limits.wp_min = 123456;
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               200, "limits set was not accepted");
+  expectNoSideEffects("limits set ran before handleNetwork");
+  handleNetwork(config);
+  require(hostSetLimitsCalls == 1 && hostLastLimitsWpMin == 123456,
+          "queued limits set did not retain its typed payload");
+  sideEffects.clear();
 
   // Capacity is exactly eight. The ninth request fails with 503 and is not
   // later applied; all eight accepted requests retain their FIFO order.

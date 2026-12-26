@@ -5,9 +5,11 @@
 #ifdef HOST
 #include <FreeRTOS.h>
 #include <queue.h>
+#include <semphr.h>
 #else
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <freertos/semphr.h>
 #endif
 
 #include <Aconfig.h>
@@ -20,30 +22,128 @@ enum class NetworkCommandType : uint8_t {
     ResetSensors,
     ResetAlarms,
     Reboot,
-    ResetConfig
+    ResetConfig,
+    PumpTime,
+    MqttSet,
+    MqttEnable,
+    MqttDisable,
+    WpSet,
+    WpEnable,
+    WpDisable,
+    AdcSet,
+    LimitsSet
+};
+
+union NetworkCommandPayload {
+    int8_t pumpTiming;
+    domopool_Mqtt mqtt;
+    domopool_AnalogSensor analogSensor;
+    domopool_Sensors sensors;
+    domopool_Limits limits;
 };
 
 struct NetworkCommandMessage {
     NetworkCommandType type;
     int8_t relay;
     uint32_t duration;
+    NetworkCommandPayload payload;
 };
 
 namespace NetworkCommandsDetail {
 
+constexpr UBaseType_t capacity = 8;
+
 inline QueueHandle_t queue()
 {
-    static QueueHandle_t instance = xQueueCreate(8, sizeof(NetworkCommandMessage));
+    static QueueHandle_t instance = xQueueCreate(capacity, sizeof(NetworkCommandMessage));
     return instance;
+}
+
+inline SemaphoreHandle_t stateMutex()
+{
+    static SemaphoreHandle_t instance = xSemaphoreCreateMutex();
+    return instance;
+}
+
+inline bool &rebootPending()
+{
+    static bool pending = false;
+    return pending;
+}
+
+inline bool enqueue(const NetworkCommandMessage &message)
+{
+    SemaphoreHandle_t mutex = stateMutex();
+    if (mutex == nullptr || xSemaphoreTake(mutex, portMAX_DELAY) != pdPASS)
+    {
+        return false;
+    }
+
+    bool accepted = false;
+    if (!rebootPending())
+    {
+        QueueHandle_t queue = NetworkCommandsDetail::queue();
+        accepted = queue != nullptr && xQueueSend(queue, &message, 0) == pdPASS;
+        if (accepted &&
+            (message.type == NetworkCommandType::Reboot ||
+             message.type == NetworkCommandType::ResetConfig))
+        {
+            rebootPending() = true;
+        }
+    }
+    xSemaphoreGive(mutex);
+    return accepted;
 }
 
 } // namespace NetworkCommandsDetail
 
 inline bool enqueueNetworkCommand(NetworkCommandType type, int8_t relay, uint32_t duration)
 {
-    const NetworkCommandMessage message{type, relay, duration};
-    QueueHandle_t queue = NetworkCommandsDetail::queue();
-    return queue != nullptr && xQueueSend(queue, &message, 0) == pdPASS;
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.relay = relay;
+    message.duration = duration;
+    return NetworkCommandsDetail::enqueue(message);
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, int8_t pumpTiming)
+{
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.payload.pumpTiming = pumpTiming;
+    return NetworkCommandsDetail::enqueue(message);
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Mqtt &mqtt)
+{
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.payload.mqtt = mqtt;
+    return NetworkCommandsDetail::enqueue(message);
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_AnalogSensor &sensor)
+{
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.payload.analogSensor = sensor;
+    return NetworkCommandsDetail::enqueue(message);
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Sensors &sensors)
+{
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.payload.sensors = sensors;
+    return NetworkCommandsDetail::enqueue(message);
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Limits &limits)
+{
+    NetworkCommandMessage message{};
+    message.type = type;
+    message.payload.limits = limits;
+    return NetworkCommandsDetail::enqueue(message);
 }
 
 inline void processNetworkCommands(domopool_Config &config)
@@ -55,8 +155,12 @@ inline void processNetworkCommands(domopool_Config &config)
     }
 
     NetworkCommandMessage message{};
-    while (xQueueReceive(queue, &message, 0) == pdPASS)
+    for (UBaseType_t processed = 0; processed < NetworkCommandsDetail::capacity; ++processed)
     {
+        if (xQueueReceive(queue, &message, 0) != pdPASS)
+        {
+            break;
+        }
         switch (message.type)
         {
         case NetworkCommandType::RelayStart:
@@ -79,14 +183,41 @@ inline void processNetworkCommands(domopool_Config &config)
             config.alarms.mqtt = domopool_MqttAlarms_init_default;
             config.alarms.ads1115 = domopool_Ads115Alarms_init_default;
             break;
+        case NetworkCommandType::PumpTime:
+            setPumpTime(message.payload.pumpTiming);
+            break;
+        case NetworkCommandType::MqttSet:
+            setMqtt(message.payload.mqtt.server);
+            break;
+        case NetworkCommandType::MqttEnable:
+            startMqtt();
+            break;
+        case NetworkCommandType::MqttDisable:
+            stopMqtt();
+            break;
+        case NetworkCommandType::WpSet:
+            setWP(message.payload.analogSensor);
+            break;
+        case NetworkCommandType::WpEnable:
+            enableWP();
+            break;
+        case NetworkCommandType::WpDisable:
+            disableWP();
+            break;
+        case NetworkCommandType::AdcSet:
+            setADC(message.payload.sensors);
+            break;
+        case NetworkCommandType::LimitsSet:
+            setLimits(message.payload.limits);
+            break;
         case NetworkCommandType::Reboot:
             saveConfiguration(config);
             reboot();
-            break;
+            return;
         case NetworkCommandType::ResetConfig:
             resetConfig();
             reboot();
-            break;
+            return;
         }
     }
 }

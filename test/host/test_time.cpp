@@ -1,6 +1,7 @@
 #include "Atime.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -10,11 +11,21 @@ WireStub Wire;
 bool hostGetLocalTimeResult = false;
 std::tm hostLocalTime{};
 time_t hostNow = 0;
+time_t hostSystemTime = 0;
 time_t hostMakeTimeResult = 0;
 int hostMakeTimeCalls = 0;
 int hostSetTimeCalls = 0;
 tmElements_t hostLastMakeTime{};
 time_t (*hostSyncProvider)() = nullptr;
+
+extern "C" time_t time(time_t *value)
+{
+    if (value != nullptr)
+    {
+        *value = hostSystemTime;
+    }
+    return hostSystemTime;
+}
 
 void delay(unsigned long) {}
 
@@ -49,6 +60,7 @@ void resetHost()
     hostLocalTime.tm_sec = 5;
     hostLocalTime.tm_wday = 2;
     hostNow = 0;
+    hostSystemTime = 0;
     hostMakeTimeResult = 1700000000;
     hostMakeTimeCalls = 0;
     hostSetTimeCalls = 0;
@@ -240,16 +252,97 @@ void testSetIsRunningFailureUpdatesStateAndAlarm()
     expect(hostSyncProvider == getNTPTime, "SetIsRunning failure selects NTP sync");
 }
 
+void testOngoingNtpFailureAndRecoveryUpdateState()
+{
+    resetHost();
+    RTC.beginError = 4;
+    domopool_Config config{};
+    initSystemTime(config, 35, 34);
+    expect(hostSyncProvider == getNTPTime,
+           "RTC initialization failure selects the ongoing NTP provider");
+
+    config.states.ntp = true;
+    hostGetLocalTimeResult = false;
+    expect(hostSyncProvider() == 0, "ongoing NTP failure returns zero");
+    expect(!config.states.ntp, "ongoing NTP failure clears states.ntp");
+
+    config.states.ntp = false;
+    hostGetLocalTimeResult = true;
+    expect(hostSyncProvider() == 1700000000,
+           "ongoing NTP recovery returns the successful read");
+    expect(config.states.ntp, "ongoing NTP recovery restores states.ntp");
+}
+
+void testEnable32kHzFailureSurvivesLaterInitialization()
+{
+    resetHost();
+    hostGetLocalTimeResult = true;
+    RTC.enable32kHzPinError = 8;
+    domopool_Config config{};
+    config.states.rtc = true;
+
+    initSystemTime(config, 35, 34);
+
+    expect(RTC.enable32kHzPinCalls == 1,
+           "RTC initialization attempts Enable32kHzPin once");
+    expect(!config.states.rtc,
+           "Enable32kHzPin failure is not overwritten by later RTC writes");
+    expect(config.alarms.rtc, "Enable32kHzPin failure sets alarms.rtc");
+    expect(hostSyncProvider == getNTPTime,
+           "Enable32kHzPin failure selects NTP after all initialization calls");
+}
+
+void testSetSquareWaveFailureSurvivesLaterInitialization()
+{
+    resetHost();
+    hostGetLocalTimeResult = true;
+    RTC.setSquareWavePinError = 9;
+    domopool_Config config{};
+    config.states.rtc = true;
+
+    initSystemTime(config, 35, 34);
+
+    expect(RTC.setSquareWavePinCalls == 1,
+           "RTC initialization attempts SetSquareWavePin once");
+    expect(!config.states.rtc,
+           "SetSquareWavePin failure is not overwritten by later RTC writes");
+    expect(config.alarms.rtc, "SetSquareWavePin failure sets alarms.rtc");
+    expect(hostSyncProvider == getNTPTime,
+           "SetSquareWavePin failure selects NTP after all initialization calls");
+}
+
 void testFormatCurrentTimeUsesUtc()
 {
     resetHost();
     hostNow = 1700000000;
+    hostSystemTime = hostNow;
     char buffer[24];
 
     formatCurrentTime(buffer, sizeof(buffer));
 
     expect(std::strcmp(buffer, "2023-11-14T22:13:20Z") == 0,
            "fixed epoch 1700000000 formats as 2023-11-14T22:13:20Z in UTC");
+}
+
+void testFormatCurrentTimeIgnoresTimezoneAndDst()
+{
+    resetHost();
+    setenv("TZ", "EST5EDT,M3.2.0/2,M11.1.0/2", 1);
+    tzset();
+    hostSystemTime = 1720000000;
+    hostNow = hostSystemTime - 4 * 3600;
+    std::tm local{};
+    localtime_r(&hostSystemTime, &local);
+    expect(local.tm_hour == 5 && local.tm_min == 46 && local.tm_isdst > 0,
+           "UTC regression fixture has a non-zero daylight-saving offset");
+    char buffer[24];
+
+    formatCurrentTime(buffer, sizeof(buffer));
+
+    expect(std::strcmp(buffer, "2024-07-03T09:46:40Z") == 0,
+           "formatCurrentTime uses the system UTC clock rather than local TimeLib fields");
+    unsetenv("TZ");
+    tzset();
 }
 } // namespace
 
@@ -268,7 +361,11 @@ int main()
     testOngoingRtcReadFailureUpdatesStateAndAlarm();
     testOngoingRtcReadSuccessUpdatesStateAndAlarm();
     testSetIsRunningFailureUpdatesStateAndAlarm();
+    testOngoingNtpFailureAndRecoveryUpdateState();
+    testEnable32kHzFailureSurvivesLaterInitialization();
+    testSetSquareWaveFailureSurvivesLaterInitialization();
     testFormatCurrentTimeUsesUtc();
+    testFormatCurrentTimeIgnoresTimezoneAndDst();
 
     if (failures != 0)
     {

@@ -137,3 +137,6 @@ compile_proto_cxx "$ROOT/test/host/test_network_commands.cpp" "$COMMANDS_TEST_OB
 c++ "${CXXFLAGS[@]}" "${COMMON_OBJECTS[@]}" "${PROTO_OBJECTS[@]}" \
   "$COMMANDS_TEST_OBJECT" -o "$BUILD_DIR/test_network_commands"
 "$BUILD_DIR/test_network_commands"
+"$BUILD_DIR/test_network_commands" --reboot-terminal
+"$BUILD_DIR/test_network_commands" --reset-terminal
+"$BUILD_DIR/test_network_commands" --continuous
