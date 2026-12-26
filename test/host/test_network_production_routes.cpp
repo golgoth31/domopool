@@ -304,8 +304,11 @@ int main() {
       buildRequest("POST", "/api/v1/auto/disable", basicHeader()));
   require(startsWith(disableResponse, "HTTP/1.1 200 OK\r\n"),
           "authenticated disable route should succeed");
+  require(hostUnsetRelayAutoCalls == 0,
+          "authenticated disable route ran before the command queue drained");
+  handleNetwork(config);
   require(hostUnsetRelayAutoCalls == 1,
-          "authenticated route side effect did not run exactly once");
+          "drained disable command did not run exactly once");
 
   std::string relayResponse = exchange(buildRequest(
       "POST", "/api/v1/relay", basicHeader(),
@@ -313,8 +316,11 @@ int main() {
       "application/octet-stream"));
   require(startsWith(relayResponse, "HTTP/1.1 200 OK\r\n"),
           "authenticated relay body callback should succeed");
+  require(hostStartRelayCalls == 0,
+          "authenticated relay body callback ran before the command queue drained");
+  handleNetwork(config);
   require(hostStartRelayCalls == 1,
-          "authenticated body callback side effect did not run exactly once");
+          "drained relay command did not run exactly once");
 
   std::string uploadOk = exchange(buildRequest(
       "POST", "/ui/upload", basicHeader(),

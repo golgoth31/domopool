@@ -1,6 +1,7 @@
 #include "Anetwork.h"
 #include "MqttPublication.h"
 #include "NetworkAuthorization.h"
+#include "NetworkCommands.h"
 #include "ProtobufBodyBuffer.h"
 
 WiFiClient espClient;
@@ -25,6 +26,12 @@ void setOtaPassword(const char *password)
 static bool authorizeRequest(AsyncWebServerRequest *request)
 {
     return authorizeNetworkRequest(request, otaPassword, postEnabled);
+}
+
+static void sendNetworkCommandResponse(AsyncWebServerRequest *request, NetworkCommandType type,
+                                       int8_t relay = 0, uint32_t duration = 0)
+{
+    request->send(enqueueNetworkCommand(type, relay, duration) ? 200 : 503);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -317,16 +324,17 @@ void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, 
     switch (locswitch.state)
     {
     case domopool_Relay_states_start:
-        startRelay(locswitch.relay, locswitch.duration);
-        break;
+        sendNetworkCommandResponse(request, NetworkCommandType::RelayStart,
+                                   locswitch.relay, locswitch.duration);
+        return;
     case domopool_Relay_states_stop:
-        stopRelay(locswitch.relay);
-        break;
-
+        sendNetworkCommandResponse(request, NetworkCommandType::RelayStop,
+                                   locswitch.relay, 0);
+        return;
     default:
-        break;
+        request->send(400);
+        return;
     }
-    request->send(200);
 }
 
 void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -601,8 +609,7 @@ void startServer(domopool_Config &config)
             {
                 return;
             }
-            unsetRelayAuto();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::AutoDisable);
         });
 
     // pump time
@@ -691,33 +698,26 @@ void startServer(domopool_Config &config)
     server.on(
         "/api/v1/sensors/reset",
         HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
             {
                 return;
             }
-            resetSensorsTempAddr(config);
-            saveConfiguration(config);
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::ResetSensors);
         });
 
     // alarms
     server.on(
         "/api/v1/alarms/reset",
         HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
             {
                 return;
             }
-            config.alarms = domopool_Alarms_init_default;
-            config.alarms.has_ads1115 = true;
-            config.alarms.has_mqtt = true;
-            config.alarms.mqtt = domopool_MqttAlarms_init_default;
-            config.alarms.ads1115 = domopool_Ads115Alarms_init_default;
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::ResetAlarms);
         });
 
     // water pressure
@@ -835,15 +835,13 @@ void startServer(domopool_Config &config)
     server.on(
         "/api/v1/reboot",
         HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
             {
                 return;
             }
-            saveConfiguration(config);
-            reboot();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::Reboot);
         });
 
     // config
@@ -877,15 +875,13 @@ void startServer(domopool_Config &config)
     server.on(
         "/api/v1/config/reset",
         HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
             {
                 return;
             }
-            resetConfig();
-            reboot();
-            request->send(200);
+            sendNetworkCommandResponse(request, NetworkCommandType::ResetConfig);
         });
 
     server.onNotFound(
@@ -1100,6 +1096,7 @@ void reconnect()
 
 void handleNetwork(domopool_Config &config)
 {
+    processNetworkCommands(config);
     static char lastAppliedServer[sizeof(config.network.mqtt.server)] = "";
     postEnabled = config.network.allow_post;
     if (WiFi.isConnected())

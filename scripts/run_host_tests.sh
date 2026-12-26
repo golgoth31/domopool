@@ -31,6 +31,7 @@ python3 test/host/check_network_route_guards.py
 # repeatable and cannot collide in .cache even if started concurrently.
 test/host/run_sensor_pump_regression_tests.sh
 test/host/run_network_http_runtime_test.sh
+test/host/run_network_commands_test.sh
 test/host/run_network_upload_test.sh
 test/host/run_protobuf_runtime_test.sh
 test/host/run_network_ota_fs_ip_test.sh

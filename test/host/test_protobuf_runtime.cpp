@@ -46,6 +46,7 @@ int responseCode(const std::shared_ptr<AsyncWebServerRequest> &request) {
 } // namespace
 
 int main() {
+  domopool_Config config = domopool_Config_init_default;
   domopool_Relay relay = domopool_Relay_init_default;
   relay.state = domopool_Relay_states_start;
   relay.relay = domopool_Relay_names_filter;
@@ -66,6 +67,9 @@ int main() {
   handleBodyRelay(request.get(), encoded + split, total - split, split, total);
   require(responseCode(request) == 200, "contiguous chunks did not decode successfully");
   require(request->_tempObject == nullptr, "completed body was not freed and cleared");
+  require(hostStartRelayCalls == 0,
+          "valid contiguous body executed before the command queue drained");
+  handleNetwork(config);
   require(hostStartRelayCalls == 1, "valid contiguous body did not execute exactly once");
   finishRequest(request, client);
 
@@ -77,6 +81,7 @@ int main() {
   handleBodyRelay(request.get(), encoded + split, total - split, split, total);
   require(responseCode(request) == 400, "later chunks replaced the out-of-order error");
   require(request->_tempObject == nullptr, "rejected request retained storage");
+  handleNetwork(config);
   require(hostStartRelayCalls == 1, "out-of-order chunks caused a side effect");
   finishRequest(request, client);
 
@@ -86,6 +91,7 @@ int main() {
   handleBodyRelay(request.get(), encoded + total - 1, 1, total - 1, total);
   require(responseCode(request) == 400, "gapped chunks did not return 400");
   require(request->_tempObject == nullptr, "gapped chunks did not free storage");
+  handleNetwork(config);
   require(hostStartRelayCalls == 1, "gapped chunks reached protobuf decode or a side effect");
   finishRequest(request, client);
 
@@ -93,6 +99,7 @@ int main() {
   handleBodyRelay(request.get(), encoded, 1, 0, 513);
   require(responseCode(request) == 400, "oversized body did not return 400");
   require(request->_tempObject == nullptr, "oversized body retained storage");
+  handleNetwork(config);
   require(hostStartRelayCalls == 1, "oversized body caused a side effect");
   finishRequest(request, client);
 
@@ -100,12 +107,15 @@ int main() {
   handleBodyRelay(request.get(), encoded, 0, 0, 0);
   require(responseCode(request) == 400, "empty body did not return 400");
   require(request->_tempObject == nullptr, "empty body retained storage");
+  handleNetwork(config);
+  require(hostStartRelayCalls == 1, "empty body caused a side effect");
   finishRequest(request, client);
 
   request = directRequest(&client);
   handleBodyRelay(request.get(), encoded, split, 0, total);
   require(request->_tempObject != nullptr, "abort fixture did not retain partial storage");
   finishRequest(request, client);
+  handleNetwork(config);
   require(hostStartRelayCalls == 1, "aborted partial body caused a side effect");
 
   std::printf("OK: production protobuf fragmentation runtime tests passed\n");
