@@ -1,5 +1,5 @@
 #include "Anetwork.h"
-#include "NetworkSecurity.h"
+#include "NetworkAuthorization.h"
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -22,8 +22,7 @@ void setOtaPassword(const char *password)
 
 static bool authorizeRequest(AsyncWebServerRequest *request)
 {
-    return handleAuthorizedRequest(request, otaPassword, postEnabled,
-                                   AsyncAuthType::AUTH_BASIC, HTTP_POST);
+    return authorizeNetworkRequest(request, otaPassword, postEnabled);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
