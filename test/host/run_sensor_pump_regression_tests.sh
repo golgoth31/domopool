@@ -17,6 +17,7 @@ mkdir -p "$BUILD_DIR"
 CXXFLAGS=(-std=c++17 -Wall -Wextra -Werror)
 COMMON_INCLUDES=(
   -I "$ROOT/test/host/sensor_pump_support"
+  -I "$ROOT/lib/Atime/src"
   -I "$NANOPB_DIR"
   -I "$PROTO_DIR"
 )

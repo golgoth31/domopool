@@ -1,11 +1,7 @@
 #include "Apump.h"
 #include "PumpSafety.h"
-#include "../../Atime/src/MonotonicTime.h"
+#include "MonotonicTime.h"
 #include <DallasTemperature.h>
-
-#ifndef ARDUINO
-static unsigned long millis() { return now(); }
-#endif
 
 Preferences pumpPrefs;
 // const int8_t chWaitThreshold = 72;

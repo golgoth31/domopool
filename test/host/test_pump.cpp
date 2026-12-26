@@ -116,6 +116,7 @@ void testBrokenPressureStillFailsClosed()
 } // namespace
 
 unsigned long now() { return 0; }
+unsigned long millis() { return now(); }
 void pinMode(int, int) {}
 void digitalWrite(int pin, int value)
 {
