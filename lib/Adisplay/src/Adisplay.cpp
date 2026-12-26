@@ -15,6 +15,7 @@ TFT_eSPI_Button button[2];
 
 int pBarw = 220;
 int defaultColor = TFT_CYAN;
+static bool displayForceRedraw = true;
 
 int AUTO_X;
 int AUTO_Y;
@@ -206,6 +207,28 @@ void display2boot(String text, domopool_Config &config)
 
 void displaySensors(domopool_Config &config)
 {
+    static float lastSaved = -999;
+    static float lastTamb = -999;
+    static float lastPh = -999;
+    static uint32_t lastWp = 0xFFFFFFFF;
+    static bool lastFilter = false;
+    static bool lastWpEnabled = false;
+    if (!displayForceRedraw &&
+        lastSaved == config.metrics.saved_twater &&
+        lastTamb == config.metrics.tamb &&
+        lastPh == config.metrics.ph &&
+        lastWp == config.metrics.wp &&
+        lastFilter == config.states.filter_on &&
+        lastWpEnabled == config.sensors.wp.enabled)
+    {
+        return;
+    }
+    lastSaved = config.metrics.saved_twater;
+    lastTamb = config.metrics.tamb;
+    lastPh = config.metrics.ph;
+    lastWp = config.metrics.wp;
+    lastFilter = config.states.filter_on;
+    lastWpEnabled = config.sensors.wp.enabled;
 
     tft.setTextDatum(MC_DATUM);
     tft.setTextSize(2);
@@ -318,6 +341,41 @@ void displayButton(String text, int color, int box_x, int box_y, int box_w, int 
 
 void displayRelay(domopool_Config &config)
 {
+    static bool lastAuto = false;
+    static bool lastDyn = false;
+    static bool lastHalf = false;
+    static bool lastFull = false;
+    static bool lastFilter = false;
+    static bool lastCh = false;
+    static bool lastPh = false;
+    static bool lastAlarmFilter = false;
+    static bool lastAlarmCh = false;
+    static bool lastAlarmPh = false;
+    if (!displayForceRedraw &&
+        lastAuto == config.states.automatic &&
+        lastDyn == config.states.dynamic &&
+        lastHalf == config.states.half_day &&
+        lastFull == config.states.full_day &&
+        lastFilter == config.states.filter_on &&
+        lastCh == config.states.ch_on &&
+        lastPh == config.states.ph_on &&
+        lastAlarmFilter == config.alarms.filter &&
+        lastAlarmCh == config.alarms.ch &&
+        lastAlarmPh == config.alarms.ph)
+    {
+        return;
+    }
+    lastAuto = config.states.automatic;
+    lastDyn = config.states.dynamic;
+    lastHalf = config.states.half_day;
+    lastFull = config.states.full_day;
+    lastFilter = config.states.filter_on;
+    lastCh = config.states.ch_on;
+    lastPh = config.states.ph_on;
+    lastAlarmFilter = config.alarms.filter;
+    lastAlarmCh = config.alarms.ch;
+    lastAlarmPh = config.alarms.ph;
+
     int stopColor;
 
     if (config.states.automatic)
@@ -398,31 +456,65 @@ void displayRelay(domopool_Config &config)
     {
         displayButton("Ph", defaultColor, PH_X, PH_Y, PH_W, PH_H, PH_TEXT_X, PH_TEXT_Y);
     }
+    displayForceRedraw = false;
 }
 void displayDate(domopool_Config &config)
 {
+    static int lastMinute = -1;
+    static int lastDay = -1;
+    if (!displayForceRedraw && lastMinute == minute() && lastDay == day())
+    {
+        return;
+    }
+    lastMinute = minute();
+    lastDay = day();
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
     tft.setTextSize(2);
     tft.setTextDatum(CL_DATUM);
-    tft.drawString(printDate(), 0, 115, 1);
-    tft.drawString(printTime(false), 0, 137, 1);
+    char dateBuf[16];
+    char timeBuf[16];
+    formatDate(dateBuf, sizeof(dateBuf));
+    formatTime(timeBuf, sizeof(timeBuf), false);
+    tft.drawString(dateBuf, 0, 115, 1);
+    tft.drawString(timeBuf, 0, 137, 1);
 }
 
 void displayWifi(domopool_Config &config, bool connecting)
 {
+    static char lastIp[16] = "";
+    static bool lastConnecting = false;
+    const char *wifiText = connecting ? "Connecting" : config.network.ip;
+    if (!displayForceRedraw && lastConnecting == connecting && strncmp(lastIp, wifiText, sizeof(lastIp)) == 0)
+    {
+        return;
+    }
+    lastConnecting = connecting;
+    strlcpy(lastIp, wifiText, sizeof(lastIp));
     tft.setTextColor(TFT_WHITE, TFT_BLACK);
     tft.setTextSize(2);
     tft.setTextDatum(CL_DATUM);
-    String wifiText = config.network.ip;
-    if (connecting)
-    {
-        wifiText = "Connecting";
-    }
     tft.drawString(wifiText, 0, 159, 1);
 }
 
 void displayServices(domopool_Config &config)
 {
+    static bool lastNet = false;
+    static bool lastMqtt = false;
+    static bool lastRtc = false;
+    static bool lastNtp = false;
+    if (!displayForceRedraw &&
+        lastNet == config.states.net_active &&
+        lastMqtt == config.states.mqtt_connected &&
+        lastRtc == config.states.rtc &&
+        lastNtp == config.states.ntp)
+    {
+        return;
+    }
+    lastNet = config.states.net_active;
+    lastMqtt = config.states.mqtt_connected;
+    lastRtc = config.states.rtc;
+    lastNtp = config.states.ntp;
+
     tft.setTextSize(2);
     tft.setTextDatum(MC_DATUM);
 
@@ -469,6 +561,7 @@ void displayServices(domopool_Config &config)
 }
 void displayPageMain(domopool_Config &config)
 {
+    displayForceRedraw = true;
     tft.fillScreen(TFT_BLACK);
 
     tft.drawLine(LINE_V1_XS, LINE_V1_YS, LINE_V1_XE, LINE_V1_YE, TFT_WHITE);

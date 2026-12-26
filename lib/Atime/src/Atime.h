@@ -13,4 +13,7 @@ time_t getCurrentTime();
 String printTime(bool seconds);
 String printDate();
 String getCurrentTimeAsString();
+void formatTime(char *buf, size_t len, bool seconds);
+void formatDate(char *buf, size_t len);
+void formatCurrentTime(char *buf, size_t len);
 #endif

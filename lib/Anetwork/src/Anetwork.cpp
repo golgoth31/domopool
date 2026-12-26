@@ -117,17 +117,20 @@ static bool decodeProtobufBody(AsyncWebServerRequest *request, const uint8_t *bu
     return true;
 }
 
-void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+static bool readProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total, const pb_msgdesc_t *fields, void *dest)
 {
     uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
     if (buffer == nullptr)
     {
-        return;
+        return false;
     }
-    /* Allocate space for the decoded message. */
-    domopool_Relay locswitch = domopool_Relay_init_default;
+    return decodeProtobufBody(request, buffer, total, fields, dest);
+}
 
-    if (!decodeProtobufBody(request, buffer, total, domopool_Relay_fields, &locswitch))
+void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+{
+    domopool_Relay locswitch = domopool_Relay_init_default;
+    if (!readProtobufBody(request, data, len, index, total, domopool_Relay_fields, &locswitch))
     {
         return;
     }
@@ -149,15 +152,8 @@ void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, 
 
 void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
-    if (buffer == nullptr)
-    {
-        return;
-    }
-    /* Allocate space for the decoded message. */
     domopool_Pump pump = domopool_Pump_init_default;
-
-    if (!decodeProtobufBody(request, buffer, total, domopool_Pump_fields, &pump))
+    if (!readProtobufBody(request, data, len, index, total, domopool_Pump_fields, &pump))
     {
         return;
     }
@@ -168,15 +164,8 @@ void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
 
 void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
-    if (buffer == nullptr)
-    {
-        return;
-    }
-    /* Allocate space for the decoded message. */
     domopool_Mqtt mqtt = domopool_Mqtt_init_default;
-
-    if (!decodeProtobufBody(request, buffer, total, domopool_Mqtt_fields, &mqtt))
+    if (!readProtobufBody(request, data, len, index, total, domopool_Mqtt_fields, &mqtt))
     {
         return;
     }
@@ -186,15 +175,8 @@ void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
 
 void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
-    if (buffer == nullptr)
-    {
-        return;
-    }
-    /* Allocate space for the decoded message. */
     domopool_AnalogSensor sens = domopool_AnalogSensor_init_default;
-
-    if (!decodeProtobufBody(request, buffer, total, domopool_AnalogSensor_fields, &sens))
+    if (!readProtobufBody(request, data, len, index, total, domopool_AnalogSensor_fields, &sens))
     {
         return;
     }
@@ -204,15 +186,8 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
 
 void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
-    if (buffer == nullptr)
-    {
-        return;
-    }
-    /* Allocate space for the decoded message. */
     domopool_Sensors sens = domopool_Sensors_init_default;
-
-    if (!decodeProtobufBody(request, buffer, total, domopool_Sensors_fields, &sens))
+    if (!readProtobufBody(request, data, len, index, total, domopool_Sensors_fields, &sens))
     {
         return;
     }
@@ -222,15 +197,8 @@ void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, si
 
 void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
-    if (buffer == nullptr)
-    {
-        return;
-    }
-    /* Allocate space for the decoded message. */
     domopool_Limits limits = domopool_Limits_init_default;
-
-    if (!decodeProtobufBody(request, buffer, total, domopool_Limits_fields, &limits))
+    if (!readProtobufBody(request, data, len, index, total, domopool_Limits_fields, &limits))
     {
         return;
     }
@@ -695,12 +663,19 @@ void restartNetwork(const char *ssid, const char *password, domopool_Config &con
 
 void sendMetricsMqtt(domopool_Config &config)
 {
-    strcpy(config.metrics.time, getCurrentTimeAsString().c_str());
+    static unsigned long lastMetricsMs = 0;
+    unsigned long nowMs = millis();
+    if (lastMetricsMs != 0 && nowMs - lastMetricsMs < 10000)
+    {
+        return;
+    }
+    lastMetricsMs = nowMs == 0 ? 1 : nowMs;
+    formatCurrentTime(config.metrics.time, sizeof(config.metrics.time));
     JsonDocument doc;
     metrics2doc(config, doc);
-    String output = "";
-    serializeJson(doc, output);
-    if (!mqttClient.publish("domopool/metrics", output.c_str()))
+    char output[512];
+    serializeJson(doc, output, sizeof(output));
+    if (!mqttClient.publish("domopool/metrics", output))
     {
         config.alarms.mqtt.metrics = true;
     }
@@ -712,11 +687,20 @@ void sendMetricsMqtt(domopool_Config &config)
 
 void sendStatesMqtt(domopool_Config &config)
 {
+    static char lastPayload[384] = "";
+    static unsigned long lastSentMs = 0;
     JsonDocument doc;
     states2doc(config, doc);
-    String output = "";
-    serializeJson(doc, output);
-    if (!mqttClient.publish("domopool/states", output.c_str()))
+    char output[384];
+    serializeJson(doc, output, sizeof(output));
+    unsigned long nowMs = millis();
+    if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
+    {
+        return;
+    }
+    strlcpy(lastPayload, output, sizeof(lastPayload));
+    lastSentMs = nowMs == 0 ? 1 : nowMs;
+    if (!mqttClient.publish("domopool/states", output))
     {
         config.alarms.mqtt.states = true;
     }
@@ -728,11 +712,20 @@ void sendStatesMqtt(domopool_Config &config)
 
 void sendAlarmsMqtt(domopool_Config &config)
 {
+    static char lastPayload[512] = "";
+    static unsigned long lastSentMs = 0;
     JsonDocument doc;
     alarms2doc(config, doc);
-    String output = "";
-    serializeJson(doc, output);
-    if (!mqttClient.publish("domopool/alarms", output.c_str()))
+    char output[512];
+    serializeJson(doc, output, sizeof(output));
+    unsigned long nowMs = millis();
+    if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
+    {
+        return;
+    }
+    strlcpy(lastPayload, output, sizeof(lastPayload));
+    lastSentMs = nowMs == 0 ? 1 : nowMs;
+    if (!mqttClient.publish("domopool/alarms", output))
     {
         config.alarms.mqtt.alarms = true;
     }
@@ -746,9 +739,9 @@ void sendTempsMqtt(domopool_Config &config)
 {
     JsonDocument doc;
     temps2doc(config, doc);
-    String output = "";
-    serializeJson(doc, output);
-    if (!mqttClient.publish("domopool/temps", output.c_str()))
+    char output[256];
+    serializeJson(doc, output, sizeof(output));
+    if (!mqttClient.publish("domopool/temps", output))
     {
         config.alarms.mqtt.temps = true;
     }

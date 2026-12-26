@@ -4,6 +4,17 @@ const char *networkFile = "/network.jsn";
 Preferences prefs;
 String defaultNtpServer = "fr.pool.ntp.org";
 String defaultMQTTServer = "192.168.10.201";
+static bool prefsDirty = true;
+
+void markConfigDirty()
+{
+    prefsDirty = true;
+}
+
+bool configNeedsReload()
+{
+    return prefsDirty;
+}
 
 void setConfigPumpTime(domopool_Config &config)
 {
@@ -32,6 +43,7 @@ void setConfigPumpTime(domopool_Config &config)
 
 void pref2config(domopool_Config &config)
 {
+    prefsDirty = false;
     setConfigPumpTime(config);
 
     // default not working
@@ -178,6 +190,7 @@ void loadDefaultConfig(domopool_Config &config)
 
 void config2pref(domopool_Config &config)
 {
+    markConfigDirty();
     prefs.putBool("dhcp", config.network.dhcp);
     prefs.putBool("allowPost", config.network.allow_post);
     prefs.putBool("twin_enabled", config.sensors.twin.enabled);
@@ -263,6 +276,7 @@ void initConfigData(domopool_Config &config)
 
 bool stopRelay(const int8_t p)
 {
+    markConfigDirty();
     switch (p)
     {
     case domopool_Relay_names_filter:
@@ -295,6 +309,7 @@ bool stopRelay(const int8_t p)
 
 bool startRelay(const int8_t p, uint32_t duration)
 {
+    markConfigDirty();
     switch (p)
     {
     // start filter
@@ -339,6 +354,7 @@ bool startRelay(const int8_t p, uint32_t duration)
 // Auto state
 void setRelayAuto()
 {
+    markConfigDirty();
     prefs.putBool("auto", true);
     prefs.putBool("forceFilter", false);
     prefs.putBool("forceCH", false);
@@ -349,6 +365,7 @@ void setRelayAuto()
 
 void unsetRelayAuto()
 {
+    markConfigDirty();
     prefs.putBool("auto", false);
     prefs.putShort("forceDuration", 0);
 }
@@ -367,6 +384,7 @@ void toggleRelayAuto()
 
 void setPumpTime(const int8_t p)
 {
+    markConfigDirty();
     int16_t oldTiming = prefs.getShort("pumpTiming", 0);
     int16_t curTiming;
 
@@ -397,38 +415,46 @@ void setPumpTime(const int8_t p)
 
 void unsetForceCheck()
 {
+    markConfigDirty();
     prefs.putBool("forceCheck", false);
 }
 void setForceCheck()
 {
+    markConfigDirty();
     prefs.putBool("forceCheck", true);
 }
 void startMqtt()
 {
+    markConfigDirty();
     prefs.putBool("mqtt_enabled", true);
 }
 void stopMqtt()
 {
+    markConfigDirty();
     prefs.putBool("mqtt_enabled", false);
 }
 void setMqtt(String server)
 {
+    markConfigDirty();
     prefs.putString("mqtt_server", server);
 }
 
 void resetConfig()
 {
+    markConfigDirty();
     prefs.putBool("init", false);
 }
 
 void reboot()
 {
+    markConfigDirty();
     Serial.println(F("[WiFi] System asked to reboot"));
     prefs.putBool("reboot", true);
 }
 
 void setADC(domopool_Sensors &sens)
 {
+    markConfigDirty();
     prefs.putShort("adcMode", sens.adc_mode);
     prefs.putShort("adcGain", sens.adc_gain);
     prefs.putShort("adcDatarate", sens.adc_datarate);
@@ -436,6 +462,7 @@ void setADC(domopool_Sensors &sens)
 
 void setWP(domopool_AnalogSensor &analog)
 {
+    markConfigDirty();
     prefs.putUInt("wp_threshold", analog.threshold);
     prefs.putInt("wp_t_accuracy", analog.threshold_accuracy);
     prefs.putInt("wp_adc_pin", analog.adc_pin);
@@ -446,16 +473,19 @@ void setWP(domopool_AnalogSensor &analog)
 
 void enableWP()
 {
+    markConfigDirty();
     prefs.putBool("wp_enabled", true);
 }
 
 void disableWP()
 {
+    markConfigDirty();
     prefs.putBool("wp_enabled", false);
 }
 
 void setPH(domopool_AnalogSensor &analog)
 {
+    markConfigDirty();
     prefs.putFloat("ph_threshold", analog.threshold);
     prefs.putInt("ph_t_accuracy", analog.threshold_accuracy);
     prefs.putInt("ph_adc_pin", analog.adc_pin);
@@ -466,16 +496,19 @@ void setPH(domopool_AnalogSensor &analog)
 
 void enablePH()
 {
+    markConfigDirty();
     prefs.putBool("ph_enabled", true);
 }
 
 void disablePH()
 {
+    markConfigDirty();
     prefs.putBool("ph_enabled", false);
 }
 
 void setCH(domopool_AnalogSensor &analog)
 {
+    markConfigDirty();
     prefs.putFloat("ch_threshold", analog.threshold);
     prefs.putInt("ch_t_accuracy", analog.threshold_accuracy);
     prefs.putInt("ch_adc_pin", analog.adc_pin);
@@ -486,16 +519,19 @@ void setCH(domopool_AnalogSensor &analog)
 
 void enableCH()
 {
+    markConfigDirty();
     prefs.putBool("ch_enabled", true);
 }
 
 void disableCH()
 {
+    markConfigDirty();
     prefs.putBool("ch_enabled", false);
 }
 
 void setLimits(domopool_Limits &limits)
 {
+    markConfigDirty();
     prefs.putFloat("ch_min", limits.ch_min);
     prefs.putFloat("ch_max", limits.ch_max);
     prefs.putFloat("ph_min", limits.ph_min);

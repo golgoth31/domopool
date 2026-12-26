@@ -3,31 +3,37 @@
 
 Preferences sensPrefs;
 
-String twout = "twout";
-String twin = "twin";
-String tamb = "tamb";
+const char *twout = "twout";
+const char *twin = "twin";
+const char *tamb = "tamb";
 uint8_t blankFilterStart = 0;
 uint8_t blankMaxNumber = 1;
 
-bool checkAddress(DeviceAddress deviceAddress, String temp)
+static void sensorPrefKey(char *key, size_t len, const char *temp, uint8_t index)
+{
+    snprintf(key, len, "%s%u", temp, index);
+}
+
+static bool isInvalidTemp(float temp)
+{
+    return temp == DEVICE_DISCONNECTED_C ||
+           temp == DEVICE_POWER_ON_RESET_C ||
+           temp == DEVICE_INSUFFICIENT_POWER_C ||
+           temp == DEVICE_FAULT_OPEN_C ||
+           temp == DEVICE_FAULT_SHORTGND_C ||
+           temp == DEVICE_FAULT_SHORTVDD_C ||
+           temp == 85.0f ||
+           temp >= 125.0f;
+}
+
+bool checkAddress(DeviceAddress deviceAddress, const char *temp)
 {
     bool ret = true;
+    char key[12];
     for (uint8_t i = 0; i < 8; i++)
     {
-        // Serial.print(F("Char "));
-        // Serial.print(i);
-        // Serial.print(" from prefs: ");
-        // Serial.print(sensPrefs.getUChar(temp + i, 0));
-        // Serial.println();
-
-        // Serial.print(F("Char "));
-        // Serial.print(i);
-        // Serial.print(" from device: ");
-        // Serial.print(deviceAddress[i]);
-        // Serial.println();
-        String key = temp;
-        key.concat(i);
-        if (sensPrefs.getUChar(key.c_str(), 0) != deviceAddress[i])
+        sensorPrefKey(key, sizeof(key), temp, i);
+        if (sensPrefs.getUChar(key, 0) != deviceAddress[i])
         {
             ret = false;
         }
@@ -57,19 +63,18 @@ void printAddress(DeviceAddress deviceAddress)
     }
 }
 
-void printAddressFromPref(String temp)
+void printAddressFromPref(const char *temp)
 {
-
+    char key[12];
     for (uint8_t i = 0; i < 8; i++)
     {
-        String key = temp;
-        key.concat(i);
+        sensorPrefKey(key, sizeof(key), temp, i);
         Serial.print(F("0x"));
-        if (sensPrefs.getUChar(key.c_str(), 0) < 0x10)
+        if (sensPrefs.getUChar(key, 0) < 0x10)
         {
             Serial.print(F("0"));
         }
-        Serial.print(sensPrefs.getUChar(key.c_str(), 0), HEX);
+        Serial.print(sensPrefs.getUChar(key, 0), HEX);
         if (i < 7)
         {
             Serial.print(F(", "));
@@ -127,12 +132,11 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
             {
 
                 Serial.print(F("[Sens] twout read address: "));
-                String temp_str = twout;
+                char key[12];
                 for (uint8_t i = 0; i < 8; i++)
                 {
-                    String key = temp_str;
-                    key.concat(i);
-                    sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
+                    sensorPrefKey(key, sizeof(key), twout, i);
+                    sensPrefs.putUChar(key, deviceAddress[i]);
                     config.sensors.twout.addr[i] = deviceAddress[i];
                     config.sensors.twout.init = true;
                 }
@@ -169,12 +173,11 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                 Serial.print(F("[Sens] tamb read address: "));
 
-                String temp_str = tamb;
+                char key[12];
                 for (uint8_t i = 0; i < 8; i++)
                 {
-                    String key = temp_str;
-                    key.concat(i);
-                    sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
+                    sensorPrefKey(key, sizeof(key), tamb, i);
+                    sensPrefs.putUChar(key, deviceAddress[i]);
                     config.sensors.tamb.addr[i] = deviceAddress[i];
                     config.sensors.tamb.init = true;
                 }
@@ -213,12 +216,11 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                     Serial.print(F("[Sens] twin read address: "));
 
-                    String temp_str = twin;
+                    char key[12];
                     for (uint8_t i = 0; i < 8; i++)
                     {
-                        String key = temp_str;
-                        key.concat(i);
-                        sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
+                        sensorPrefKey(key, sizeof(key), twin, i);
+                        sensPrefs.putUChar(key, deviceAddress[i]);
                         config.sensors.twin.addr[i] = deviceAddress[i];
                         config.sensors.twin.init = true;
                     }
@@ -432,20 +434,16 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
     {
         tempSensors.requestTemperatures();
         uint8_t tempAddr[8];
+        char key[12];
 
-        String temp_str = twout;
         for (uint8_t i = 0; i < 8; i++)
         {
-            String key = temp_str;
-            key.concat(i);
-            tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
+            sensorPrefKey(key, sizeof(key), twout, i);
+            tempAddr[i] = sensPrefs.getUChar(key, 0);
         }
-        // printAddressFromPref("twout");
-
-        // Serial.print(F("Sensor 'twout' value: "));
         float twout_val = tempSensors.getTempC(tempAddr);
         Serial.print(F("[Sens] twout temp: "));
-        if (twout_val == DEVICE_DISCONNECTED_C)
+        if (isInvalidTemp(twout_val))
         {
             Serial.print("could not read twout temperature data");
         }
@@ -455,19 +453,18 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         }
         Serial.println();
         float tempMoy = twout_val;
+        bool waterOk = !isInvalidTemp(twout_val);
 
         if (config.sensors.twin.enabled)
         {
-            temp_str = twin;
             for (uint8_t i = 0; i < 8; i++)
             {
-                String key = temp_str;
-                key.concat(i);
-                tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
+                sensorPrefKey(key, sizeof(key), twin, i);
+                tempAddr[i] = sensPrefs.getUChar(key, 0);
             }
             float twin_val = tempSensors.getTempC(tempAddr);
             Serial.print(F("[Sens] twin temp: "));
-            if (twin_val == DEVICE_DISCONNECTED_C)
+            if (isInvalidTemp(twin_val))
             {
                 Serial.print("could not read twin");
             }
@@ -476,26 +473,36 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
                 Serial.print(twin_val);
             }
             Serial.println();
-            tempMoy = (twout_val + twin_val) / 2;
+            if (waterOk && !isInvalidTemp(twin_val))
+            {
+                tempMoy = (twout_val + twin_val) / 2;
+            }
+            else if (!isInvalidTemp(twin_val))
+            {
+                tempMoy = twin_val;
+                waterOk = true;
+            }
         }
 
-        config.metrics.twater = roundVal(tempMoy, config.sensors.precision_factor);
+        if (waterOk)
+        {
+            config.metrics.twater = roundVal(tempMoy, config.sensors.precision_factor);
+        }
 
-        temp_str = tamb;
         for (uint8_t i = 0; i < 8; i++)
         {
-            String key = temp_str;
-            key.concat(i);
-            tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
+            sensorPrefKey(key, sizeof(key), tamb, i);
+            tempAddr[i] = sensPrefs.getUChar(key, 0);
         }
-        config.metrics.tamb = roundVal(tempSensors.getTempC(tempAddr), config.sensors.precision_factor);
+        float tamb_val = tempSensors.getTempC(tempAddr);
         Serial.print(F("[Sens] tamb temp: "));
-        if (config.metrics.tamb == DEVICE_DISCONNECTED_C)
+        if (isInvalidTemp(tamb_val))
         {
             Serial.print("could not read tamb");
         }
         else
         {
+            config.metrics.tamb = roundVal(tamb_val, config.sensors.precision_factor);
             Serial.print(config.metrics.tamb);
         }
         Serial.println();

@@ -5,45 +5,35 @@ RtcDateTime rdt;
 
 RtcDS3231<TwoWire>
     RTC(Wire);
-String printTime(bool seconds)
+void formatTime(char *buf, size_t len, bool seconds)
 {
-    String time = "";
-    if (hour() < 10)
-    {
-        time += "0";
-    }
-    time += hour();
-    time += "h";
-    if (minute() < 10)
-    {
-        time += "0";
-    }
-    time += minute();
     if (seconds)
     {
-        time += "m";
-        if (second() < 10)
-        {
-            time += "0";
-        }
-        time += second();
-        time += "s";
+        snprintf(buf, len, "%02dh%02dm%02ds", hour(), minute(), second());
     }
-    return time;
+    else
+    {
+        snprintf(buf, len, "%02dh%02d", hour(), minute());
+    }
 }
+
+void formatDate(char *buf, size_t len)
+{
+    snprintf(buf, len, "%02d %s %d", day(), monthShortStr(month()), year());
+}
+
+String printTime(bool seconds)
+{
+    char time[16];
+    formatTime(time, sizeof(time), seconds);
+    return String(time);
+}
+
 String printDate()
 {
-    String date = "";
-    if (day() < 10)
-    {
-        date += "0";
-    }
-    date += day();
-    date += " ";
-    date += monthShortStr(month());
-    date += " ";
-    date += year();
-    return date;
+    char date[16];
+    formatDate(date, sizeof(date));
+    return String(date);
 }
 
 void setSytemTime(domopool_Config &config)
@@ -121,44 +111,16 @@ time_t getCurrentTime()
     return makeTime(tmElem);
 }
 
+void formatCurrentTime(char *buf, size_t len)
+{
+    snprintf(buf, len, "%04d-%02d-%02dT%02d:%02d:%02dZ", year(), month(), day(), hour(), minute(), second());
+}
+
 String getCurrentTimeAsString()
 {
-    String date = "";
-    // 1977-04-22T06:00:00Z;
-    date += year();
-    date += "-";
-    if (month() < 10)
-    {
-        date += "0";
-    }
-    date += month();
-    date += "-";
-    if (day() < 10)
-    {
-        date += "0";
-    }
-    date += day();
-    date += "T";
-    if (hour() < 10)
-    {
-        date += "0";
-    }
-    date += hour();
-    date += ":";
-    if (minute() < 10)
-    {
-        date += "0";
-    }
-    date += minute();
-    date += ":";
-    if (second() < 10)
-    {
-        date += "0";
-    }
-    date += second();
-    date += "Z";
-
-    return date;
+    char date[24];
+    formatCurrentTime(date, sizeof(date));
+    return String(date);
 }
 
 void initSystemTime(domopool_Config &config, int sda, int scl)
