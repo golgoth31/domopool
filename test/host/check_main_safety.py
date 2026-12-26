@@ -19,9 +19,14 @@ def block_bounds(source, opening):
     return None
 
 
-def main():
-    root = Path(__file__).resolve().parents[2]
-    source = (root / "src/main.cpp").read_text()
+def function_bounds(source, name):
+    match = re.search(rf"\bvoid\s+{name}\s*\(\s*(?:void\s*)?\)", source)
+    if match is None:
+        return None
+    return block_bounds(source, match.end())
+
+
+def validate_source(source):
     errors = []
 
     def require(condition, message):
@@ -33,22 +38,28 @@ def main():
         "watchdogReady must be a global initialized to false",
     )
 
+    setup_bounds = function_bounds(source, "setup")
+    require(setup_bounds is not None, "setup() must exist")
+    if setup_bounds is None:
+        return errors
+    setup = source[slice(*setup_bounds)]
+
     reconfigure = re.search(
         r"if\s*\(\s*esp_task_wdt_reconfigure\(&wdt_config\)\s*!=\s*ESP_OK\s*\)",
-        source,
+        setup,
     )
     init_check = re.search(
         r"if\s*\(\s*esp_task_wdt_init\(&wdt_config\)\s*!=\s*ESP_OK\s*\)",
-        source,
+        setup,
     )
     add_check = re.search(
         r"if\s*\(\s*esp_task_wdt_add\(NULL\)\s*!=\s*ESP_OK\s*\)",
-        source,
+        setup,
     )
     require(init_check is not None, "esp_task_wdt_init() result must be checked")
     require(add_check is not None, "esp_task_wdt_add(NULL) result must be checked")
     if reconfigure and init_check and add_check:
-        fallback_bounds = block_bounds(source, reconfigure.end())
+        fallback_bounds = block_bounds(setup, reconfigure.end())
         require(fallback_bounds is not None, "watchdog reconfigure fallback must be a block")
         if fallback_bounds:
             body_start, body_end = fallback_bounds
@@ -63,13 +74,24 @@ def main():
     else:
         errors.append("watchdog reconfigure/init/add checks must appear in that order")
 
-    ready_assignment = re.search(r"\bwatchdogReady\s*=\s*true\s*;", source)
+    ready_assignments = list(re.finditer(r"\bwatchdogReady\s*=\s*true\s*;", setup))
     require(
-        ready_assignment is not None
-        and add_check is not None
-        and ready_assignment.start() > add_check.end(),
-        "watchdogReady must be set only after the watchdog add succeeds",
+        len(ready_assignments) == 1,
+        "setup() must contain exactly one watchdogReady = true assignment",
     )
+    add_bounds = block_bounds(setup, add_check.end()) if add_check else None
+    require(add_bounds is not None, "watchdog add failure must be a block")
+    if add_bounds:
+        body_start, body_end = add_bounds
+        for assignment in ready_assignments:
+            require(
+                not body_start <= assignment.start() < body_end,
+                "watchdogReady must not be set inside the watchdog add failure branch",
+            )
+        require(
+            len(ready_assignments) == 1 and ready_assignments[0].start() > body_end,
+            "watchdogReady must be set only after the complete watchdog add block",
+        )
 
     watchdog_errors = re.findall(r"\[Watchdog\]([^\"]*)", source)
     require(
@@ -132,6 +154,42 @@ def main():
     for name, pattern in thresholds.items():
         require(re.search(pattern, source) is not None, f"{name} must remain unchanged")
 
+    return errors
+
+
+def mutation_errors(source):
+    errors = []
+
+    original = """    if (esp_task_wdt_add(NULL) != ESP_OK)
+    {
+        Serial.println(F(\"[Watchdog] add failed\"));
+        return;
+    }
+    watchdogReady = true;
+"""
+    mutated = """    if (esp_task_wdt_add(NULL) != ESP_OK)
+    {
+        Serial.println(F(\"[Watchdog] add failed\"));
+        watchdogReady = true;
+        return;
+    }
+"""
+    branch_assignment = source.replace(original, mutated, 1)
+    if branch_assignment == source:
+        errors.append("add-failure branch assignment mutation could not be constructed")
+    elif not any(
+        "watchdogReady must be set only after" in error
+        for error in validate_source(branch_assignment)
+    ):
+        errors.append("add-failure branch assignment mutation was not rejected")
+
+    return errors
+
+
+def main():
+    root = Path(__file__).resolve().parents[2]
+    source = (root / "src/main.cpp").read_text()
+    errors = validate_source(source) + mutation_errors(source)
     if errors:
         for error in errors:
             print(f"FAIL: {error}", file=sys.stderr)
