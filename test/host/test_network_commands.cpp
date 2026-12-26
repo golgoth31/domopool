@@ -370,25 +370,34 @@ int runTerminalCommandTest(bool resetConfig)
                503, "new relay command was accepted while reboot was pending");
 
   // Simulate a producer that won the race just before terminal pending became
-  // visible. Draining must still stop at the terminal command.
+  // visible. Neither the first drain nor any later drain may execute it.
   NetworkCommandMessage behind{};
-  behind.type = NetworkCommandType::AutoDisable;
+  behind.type = resetConfig ? NetworkCommandType::AutoDisable
+                            : NetworkCommandType::RelayStart;
+  behind.relay = domopool_Relay_names_filter;
+  behind.duration = 78;
   require(xQueueSend(NetworkCommandsDetail::queue(), &behind, 0) == pdPASS,
           "could not arrange the terminal-order fixture");
-  handleNetwork(config);
 
+  std::vector<std::string> expected;
   if (resetConfig)
   {
-    expectEffects({startEffect(domopool_Relay_names_filter, 77),
-                   "resetConfig", "reboot"},
-                  "ResetConfig did not stop draining at the terminal command");
+    expected = {startEffect(domopool_Relay_names_filter, 77),
+                "resetConfig", "reboot"};
   }
   else
   {
-    expectEffects({startEffect(domopool_Relay_names_filter, 77),
-                   "save:1:0:0", "reboot"},
-                  "Reboot did not stop draining at the terminal command");
+    expected = {startEffect(domopool_Relay_names_filter, 77),
+                "save:1:0:0", "reboot"};
   }
+
+  handleNetwork(config);
+  expectEffects(expected, "terminal command did not stop the first drain");
+  handleNetwork(config);
+  expectEffects(expected, "a successor executed on the second drain after a terminal command");
+  expectStatus(post("/api/v1/auto/disable"), 503,
+               "new command was accepted after terminal consumption");
+  expectEffects(expected, "post-terminal rejection caused a side effect");
   std::puts(resetConfig ? "OK: ResetConfig terminal queue tests passed"
                         : "OK: Reboot terminal queue tests passed");
   return 0;

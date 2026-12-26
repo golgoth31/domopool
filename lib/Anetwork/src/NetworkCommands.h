@@ -71,6 +71,12 @@ inline bool &rebootPending()
     return pending;
 }
 
+inline bool &terminalConsumed()
+{
+    static bool consumed = false;
+    return consumed;
+}
+
 inline bool enqueue(const NetworkCommandMessage &message)
 {
     SemaphoreHandle_t mutex = stateMutex();
@@ -148,6 +154,11 @@ inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Limits
 
 inline void processNetworkCommands(domopool_Config &config)
 {
+    if (NetworkCommandsDetail::terminalConsumed())
+    {
+        return;
+    }
+
     QueueHandle_t queue = NetworkCommandsDetail::queue();
     if (queue == nullptr)
     {
@@ -211,10 +222,12 @@ inline void processNetworkCommands(domopool_Config &config)
             setLimits(message.payload.limits);
             break;
         case NetworkCommandType::Reboot:
+            NetworkCommandsDetail::terminalConsumed() = true;
             saveConfiguration(config);
             reboot();
             return;
         case NetworkCommandType::ResetConfig:
+            NetworkCommandsDetail::terminalConsumed() = true;
             resetConfig();
             reboot();
             return;
