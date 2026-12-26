@@ -128,6 +128,12 @@ void setLightState(domopool_Config &config)
     }
 }
 
+void pumpFullTime(bool pump[24], bool state) {
+    for (uint8_t i = 0; i < 24; ++i) {
+        pump[i] = state;
+    }
+}
+
 void setFilterState(domopool_Config &config, int hour)
 {
     bool fOn = config.pump.force_filter;

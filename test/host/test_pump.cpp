@@ -60,6 +60,27 @@ domopool_Config pumpConfig()
     return config;
 }
 
+void testPumpFullTimeSetsAllEntries()
+{
+    bool schedule[24];
+    for (int i = 0; i < 24; ++i)
+    {
+        schedule[i] = i % 2 == 0;
+    }
+
+    pumpFullTime(schedule, true);
+    for (int i = 0; i < 24; ++i)
+    {
+        expect(schedule[i], "pumpFullTime sets entry " + std::to_string(i) + " to true");
+    }
+
+    pumpFullTime(schedule, false);
+    for (int i = 0; i < 24; ++i)
+    {
+        expect(!schedule[i], "pumpFullTime sets entry " + std::to_string(i) + " to false");
+    }
+}
+
 void checkInvalidTemperature(float water, float ambient, const char *label)
 {
     domopool_Config config = pumpConfig();
@@ -312,6 +333,7 @@ void delay(unsigned long) {}
 
 int main()
 {
+    testPumpFullTimeSetsAllEntries();
     testInvalidWaterFailsClosed();
     testInvalidAmbientFailsClosed();
     testValidTemperaturesKeepRequestedState();
