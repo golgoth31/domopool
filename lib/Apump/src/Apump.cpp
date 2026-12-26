@@ -1,4 +1,5 @@
 #include "Apump.h"
+#include "PumpSafety.h"
 
 Preferences pumpPrefs;
 // const int8_t chWaitThreshold = 72;
@@ -182,13 +183,6 @@ void setFilterState(domopool_Config &config, int hour)
             }
         }
 
-        // Pressure alarms
-        if (config.sensors.wp.enabled && config.alarms.wp_low)
-        {
-            fOn = false;
-            chOn = false;
-        }
-
         if (fOn && !config.states.filter_on)
         {
             if (config.metrics.twater < config.metrics.saved_twater)
@@ -219,12 +213,13 @@ void setFilterState(domopool_Config &config, int hour)
         }
     }
 
-    // Never start if pressure is high
-    // if (config.alarms.wp_high)
-    // {
-    //     fOn = false;
-    //     chOn = false;
-    // }
+    if (!pressureSafetyAllows(config.sensors.wp.enabled,
+                              config.alarms.wp_high,
+                              config.alarms.wp_low,
+                              config.alarms.wp_broken)) {
+        fOn = false;
+        chOn = false;
+    }
 
     // Apply states to relay only on transitions
     if (fOn)
