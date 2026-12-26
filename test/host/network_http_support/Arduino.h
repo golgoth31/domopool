@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <stdarg.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
