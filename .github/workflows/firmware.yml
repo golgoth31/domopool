@@ -1,17 +1,34 @@
 name: firmware
 
+# Branches are verified through their pull request; push only covers main.
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
+      # Toolchain only. Libraries are not cached: domopool-proto follows its
+      # default branch and must stay current.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: platformio-${{ runner.os }}-${{ hashFiles('platformio.ini', '.github/workflows/firmware.yml') }}
       - name: Install PlatformIO
         run: pip install platformio==6.2.0
       - name: Prepare configuration
