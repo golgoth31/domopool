@@ -154,6 +154,10 @@ inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Limits
 
 inline void processNetworkCommands(domopool_Config &config)
 {
+    if (configNeedsReload())
+    {
+        pref2config(config);
+    }
     if (NetworkCommandsDetail::terminalConsumed())
     {
         return;
@@ -185,6 +189,10 @@ inline void processNetworkCommands(domopool_Config &config)
             unsetRelayAuto();
             break;
         case NetworkCommandType::ResetSensors:
+            if (configNeedsReload())
+            {
+                pref2config(config);
+            }
             resetSensorsTempAddr(config);
             saveConfiguration(config);
             reloadConfiguration = false;
@@ -226,6 +234,10 @@ inline void processNetworkCommands(domopool_Config &config)
             break;
         case NetworkCommandType::Reboot:
             NetworkCommandsDetail::terminalConsumed() = true;
+            if (configNeedsReload())
+            {
+                pref2config(config);
+            }
             saveConfiguration(config);
             reboot();
             return;

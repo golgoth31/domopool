@@ -79,6 +79,56 @@ void expectAcknowledgedValues(const domopool_Config &config, const char *label)
            std::string(label) + ": full save retains all acknowledged limit NVS values");
 }
 
+void makePreExistingDirtyConfiguration()
+{
+    // Simulate a newer NVS writer after the live configuration was loaded.
+    // The values match the acknowledged-setter fixture, but no setter command
+    // is queued in the terminal-first regressions.
+    prefs.putString("mqtt_server", "mqtt.acknowledged");
+    prefs.putFloat("tamb_min", -2.0f);
+    prefs.putFloat("ph_min", 6.5f);
+    prefs.putFloat("ph_max", 8.0f);
+    prefs.putFloat("ch_min", 1.0f);
+    prefs.putFloat("ch_max", 4.0f);
+    markConfigDirty();
+}
+
+void expectPreExistingDirtyFixture(const domopool_Config &config)
+{
+    expect(configNeedsReload(), "terminal-first fixture starts with dirty configuration");
+    expect(std::strcmp(config.network.mqtt.server, "mqtt.acknowledged") != 0 &&
+               config.limits.tamb_min != -2.0f,
+           "terminal-first fixture starts with stale live configuration");
+}
+
+void testDirtyTerminalFirstResetSensors()
+{
+    domopool_Config config = loadedConfig();
+    makePreExistingDirtyConfiguration();
+    expectPreExistingDirtyFixture(config);
+    expect(enqueueNetworkCommand(NetworkCommandType::ResetSensors, 0, 0),
+           "terminal-first ResetSensors enters the real queue");
+
+    processNetworkCommands(config);
+
+    expect(resetSensorsCalls == 1, "terminal-first ResetSensors runs exactly once");
+    expectAcknowledgedValues(config, "pre-existing dirty/terminal-first ResetSensors");
+}
+
+void testDirtyTerminalFirstReboot()
+{
+    domopool_Config config = loadedConfig();
+    makePreExistingDirtyConfiguration();
+    expectPreExistingDirtyFixture(config);
+    expect(enqueueNetworkCommand(NetworkCommandType::Reboot, 0, 0),
+           "terminal-first Reboot enters the real queue");
+
+    processNetworkCommands(config);
+
+    expect(prefs.getBool("reboot", false), "terminal-first Reboot persists its request");
+    expectAcknowledgedValues(config, "pre-existing dirty/terminal-first Reboot");
+}
+
 void testSetterBeforeResetSensors()
 {
     domopool_Config config = loadedConfig();
@@ -227,6 +277,14 @@ int main(int argc, char **argv)
     else if (mode == "--reboot")
     {
         testSetterBeforeReboot();
+    }
+    else if (mode == "--dirty-reset-sensors")
+    {
+        testDirtyTerminalFirstResetSensors();
+    }
+    else if (mode == "--dirty-reboot")
+    {
+        testDirtyTerminalFirstReboot();
     }
     else if (mode == "--validation")
     {

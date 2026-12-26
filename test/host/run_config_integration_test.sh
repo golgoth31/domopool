@@ -31,3 +31,5 @@ c++ -std=c++17 -Wall -Wextra -Werror -DHOST \
 "$BUILD_DIR/test_config_integration" --validation
 "$BUILD_DIR/test_config_integration" --reset-sensors
 "$BUILD_DIR/test_config_integration" --reboot
+"$BUILD_DIR/test_config_integration" --dirty-reset-sensors
+"$BUILD_DIR/test_config_integration" --dirty-reboot
