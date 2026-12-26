@@ -86,6 +86,23 @@ Other table exemples:
     ![](https://clweb01.hosteur.com/~perfecotest.fr/images/filtration.gif)
 
 
+## Verification
+
+With PlatformIO 6.2.0 installed, run the host tests and ESP32 build with:
+
+```sh
+cp src/config.h.sample src/config.h
+scripts/run_host_tests.sh
+pio run -e esp32dev
+```
+
+### Residual hardware and design limits
+
+These checks do not close the following residual items. They require physical hardware testing or hardware-design review and are not software-fixed:
+
+- Physical ADS1115/DS18B20 failure injection requires testing on hardware.
+- pH/CH acquisition and the `filter`/`ch`/`ph` alarms without a sensor driver require hardware validation.
+- The KiCad netlist ADS1015/MAX31820 versus ADS1115 inconsistency requires hardware-design review.
 
 ## ToDo
 
