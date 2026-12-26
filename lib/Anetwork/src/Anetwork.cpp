@@ -245,10 +245,11 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
 
 bool checkIP(const char *ip)
 {
+    unsigned int ip1, ip2, ip3, ip4;
     IPAddress checkIp;
-    if (checkIp.fromString(ip))
+    if (checkIp.fromString(ip) &&
+        sscanf(ip, "%u.%u.%u.%u", &ip1, &ip2, &ip3, &ip4) == 4)
     {
-        sscanf(ip, "%u.%u.%u.%u", &ip1, &ip2, &ip3, &ip4);
         return true;
     }
     return false;
@@ -256,15 +257,18 @@ bool checkIP(const char *ip)
 
 void startOTA()
 {
+    if (otaPassword == nullptr || otaPassword[0] == '\0')
+    {
+        Serial.println("[OTA] no password configured");
+        return;
+    }
+
     // Port defaults to 3232
     // ArduinoOTA.setPort(3232);
 
     // Hostname defaults to esp3232-[MAC]
     ArduinoOTA.setHostname("domopool");
-    if (otaPassword != nullptr && otaPassword[0] != '\0')
-    {
-        ArduinoOTA.setPassword(otaPassword);
-    }
+    ArduinoOTA.setPassword(otaPassword);
     ArduinoOTA.setMdnsEnabled(true);
     ArduinoOTA
         .onStart([]()
@@ -281,10 +285,11 @@ void startOTA()
         .onEnd([]()
                {
                    Serial.println("\nEnd");
-                   OTAdot = 0; })
+                   OTAdot = 0;
+                   server.begin(); })
         .onProgress([](unsigned int progress, unsigned int total)
                     {
-                        int percent = progress / (total / 100);
+                        unsigned int percent = otaPercent(progress, total);
                         Serial.printf("Progress: %u%%\r", percent);
                         displayProgressBar(percent, TFT_RED);
                         OTAdot++;
@@ -304,7 +309,8 @@ void startOTA()
                      else if (error == OTA_RECEIVE_ERROR)
                          Serial.println("Receive Failed");
                      else if (error == OTA_END_ERROR)
-                         Serial.println("End Failed"); });
+                         Serial.println("End Failed");
+                     server.begin(); });
 
     ArduinoOTA.begin();
 }
@@ -751,10 +757,11 @@ void startServer(domopool_Config &config)
 
 bool startNetwork(const char *ssid, const char *password, domopool_Config &config)
 {
-    if (!SPIFFS.begin(true))
+    if (!SPIFFS.begin(false))
     {
         Serial.println("[FS] error on opening SPIFFS");
-    };
+        return false;
+    }
     Serial.print(F("[WiFi] Connecting "));
     WiFi.begin(ssid, password);
 
