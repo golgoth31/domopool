@@ -22,23 +22,8 @@ void setOtaPassword(const char *password)
 
 static bool authorizeRequest(AsyncWebServerRequest *request)
 {
-    const bool authRequired = requiresAuth(request->url().c_str());
-    const bool isPost = request->method() == HTTP_POST;
-    const bool passwordConfigured = otaPassword && otaPassword[0];
-    const bool basicScheme = request->authType() == AsyncAuthType::AUTH_BASIC;
-    const bool credentialsValid = authRequired && (!isPost || postEnabled) &&
-        passwordConfigured && basicScheme &&
-        request->authenticate("domopool", otaPassword);
-    const AuthResult result = evaluateAuthPolicy(AuthPolicyInput{
-        authRequired, isPost, postEnabled, passwordConfigured, basicScheme, credentialsValid});
-    if (result == AuthResult::Allow) return true;
-    if (result == AuthResult::Forbidden)
-    {
-        request->send(403);
-        return false;
-    }
-    request->requestAuthentication(AsyncAuthType::AUTH_BASIC);
-    return false;
+    return handleAuthorizedRequest(request, otaPassword, postEnabled,
+                                   AsyncAuthType::AUTH_BASIC, HTTP_POST);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)

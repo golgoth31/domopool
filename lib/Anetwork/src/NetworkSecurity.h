@@ -32,6 +32,27 @@ inline AuthResult evaluateAuthPolicy(const AuthPolicyInput &input) {
     return AuthResult::Unauthorized;
 }
 
+template <typename Request, typename AuthType, typename MethodType>
+inline bool handleAuthorizedRequest(Request *request, const char *password, bool allowPost,
+                                    AuthType basicScheme, MethodType postMethod) {
+    const bool authRequired = requiresAuth(request->url().c_str());
+    const bool isPost = request->method() == postMethod;
+    const bool passwordConfigured = password && password[0];
+    const bool basic = request->authType() == basicScheme;
+    const bool credentialsValid = authRequired && (!isPost || allowPost) &&
+        passwordConfigured && basic &&
+        request->authenticate("domopool", password);
+    const AuthResult result = evaluateAuthPolicy(AuthPolicyInput{
+        authRequired, isPost, allowPost, passwordConfigured, basic, credentialsValid});
+    if (result == AuthResult::Allow) return true;
+    if (result == AuthResult::Forbidden) {
+        request->send(403);
+        return false;
+    }
+    request->requestAuthentication(basicScheme);
+    return false;
+}
+
 inline bool allowedUploadName(const char *name) {
     if (!name || !name[0] || std::strlen(name) > 255) return false;
     return !std::strstr(name, "..") && !std::strchr(name, '/') &&
