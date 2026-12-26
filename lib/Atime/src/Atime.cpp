@@ -1,5 +1,7 @@
 #include "Atime.h"
 
+#include <ctime>
+
 tm timedata;
 RtcDateTime rdt;
 
@@ -52,6 +54,7 @@ void setSytemTime(domopool_Config &config)
         tmElem.Year = (timedata.tm_year + 1900) - 1970;
         time_t now = makeTime(tmElem);
         setTime(now);
+        config.states.ntp = true;
         if (config.states.rtc)
         {
             Serial.println(F("[Time] Set RTC time"));
@@ -62,8 +65,9 @@ void setSytemTime(domopool_Config &config)
                 tmElem.Hour,
                 tmElem.Minute,
                 tmElem.Second));
+            config.states.rtc = (RTC.LastError() == 0);
+            config.alarms.rtc = !config.states.rtc;
         }
-        config.states.ntp = true;
     }
     else
     {
@@ -74,8 +78,11 @@ void setSytemTime(domopool_Config &config)
 
 time_t getNTPTime()
 {
+    if (!getLocalTime(&timedata))
+    {
+        return 0;
+    }
     tmElements_t tmElem;
-    getLocalTime(&timedata);
     tmElem.Day = timedata.tm_mday;
     tmElem.Hour = timedata.tm_hour;
     tmElem.Minute = timedata.tm_min;
@@ -87,8 +94,12 @@ time_t getNTPTime()
 }
 time_t getRTCTime()
 {
-    tmElements_t tmElem;
     rdt = RTC.GetDateTime();
+    if (RTC.LastError() != 0)
+    {
+        return 0;
+    }
+    tmElements_t tmElem;
     tmElem.Day = rdt.Day();
     tmElem.Hour = rdt.Hour();
     tmElem.Minute = rdt.Minute();
@@ -113,7 +124,12 @@ time_t getCurrentTime()
 
 void formatCurrentTime(char *buf, size_t len)
 {
-    snprintf(buf, len, "%04d-%02d-%02dT%02d:%02d:%02dZ", year(), month(), day(), hour(), minute(), second());
+    time_t utc = now();
+    struct tm utcTime;
+    gmtime_r(&utc, &utcTime);
+    snprintf(buf, len, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+             utcTime.tm_year + 1900, utcTime.tm_mon + 1, utcTime.tm_mday,
+             utcTime.tm_hour, utcTime.tm_min, utcTime.tm_sec);
 }
 
 String getCurrentTimeAsString()
@@ -138,6 +154,7 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
         RTC.SetIsRunning(true);
     }
     config.states.rtc = (RTC.LastError() == 0);
+    config.alarms.rtc = !config.states.rtc;
     if (!config.states.rtc)
     {
         Serial.println(F("[Time] no rtc module"));
