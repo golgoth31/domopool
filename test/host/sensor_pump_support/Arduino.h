@@ -8,6 +8,7 @@
 
 #include <string>
 
+using boolean = bool;
 using byte = uint8_t;
 using uint = unsigned int;
 
