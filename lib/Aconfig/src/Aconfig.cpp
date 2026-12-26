@@ -36,8 +36,10 @@ void pref2config(domopool_Config &config)
 
     // default not working
     config.global.ack_tone = prefs.getDouble("ack_tone", 4000);
-    strcpy(config.network.ntp.server, prefs.getString("ntp_server", defaultNtpServer).c_str());
-    strcpy(config.network.mqtt.server, prefs.getString("mqtt_server", defaultMQTTServer).c_str());
+    String ntpServer = prefs.getString("ntp_server", defaultNtpServer);
+    String mqttServer = prefs.getString("mqtt_server", defaultMQTTServer);
+    strlcpy(config.network.ntp.server, ntpServer.c_str(), sizeof(config.network.ntp.server));
+    strlcpy(config.network.mqtt.server, mqttServer.c_str(), sizeof(config.network.mqtt.server));
 
     // no bug
     config.global.lcd_backlight_duration = prefs.getShort("BacklightTime", 30000);
@@ -434,11 +436,11 @@ void setADC(domopool_Sensors &sens)
 
 void setWP(domopool_AnalogSensor &analog)
 {
-    prefs.putFloat("wp_threshold", analog.threshold);
+    prefs.putUInt("wp_threshold", analog.threshold);
     prefs.putInt("wp_t_accuracy", analog.threshold_accuracy);
     prefs.putInt("wp_adc_pin", analog.adc_pin);
-    prefs.putFloat("wp_vmin", analog.vmin);
-    prefs.putFloat("wp_vmax", analog.vmax);
+    prefs.putUInt("wp_vmin", analog.vmin);
+    prefs.putUInt("wp_vmax", analog.vmax);
     prefs.putBool("wp_auto_cal", analog.auto_cal);
 }
 
@@ -498,13 +500,13 @@ void setLimits(domopool_Limits &limits)
     prefs.putFloat("ch_max", limits.ch_max);
     prefs.putFloat("ph_min", limits.ph_min);
     prefs.putFloat("ph_max", limits.ph_max);
-    prefs.putFloat("wp_min", limits.wp_min);
-    prefs.putFloat("wp_max", limits.wp_max);
+    prefs.putUInt("wp_min", limits.wp_min);
+    prefs.putUInt("wp_max", limits.wp_max);
     prefs.putFloat("ch_t_high", limits.ch_temp_threshold_high);
     prefs.putFloat("ch_t_low", limits.ch_temp_threshold_low);
     prefs.putShort("ch_wait_allow", limits.ch_wait_before_allow);
     prefs.putShort("ch_wait_deny", limits.ch_wait_before_deny);
-    prefs.putFloat("wp_0_derive", limits.wp_0_derive);
+    prefs.putUInt("wp_0_derive", limits.wp_0_derive);
     prefs.putFloat("tw_min", limits.tw_min);
     prefs.putFloat("tw_max", limits.tw_max);
     prefs.putFloat("tamb_min", limits.tamb_min);

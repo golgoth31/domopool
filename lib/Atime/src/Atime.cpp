@@ -167,20 +167,20 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
         config.network.ntp.timezone,
         config.network.ntp.day_light,
         config.network.ntp.server);
-    // sleep 2s to let ntp set the current time
-    sleep(2);
+    // delay 2s to let ntp set the current time
+    delay(2000);
     // Wire.begin(35, 34, 400000);
     RTC.Begin(sda, scl);
-    if (!RTC.GetIsRunning() || RTC.LastError() == 0)
+    if (RTC.LastError() == 0 && !RTC.GetIsRunning())
     {
         RTC.SetIsRunning(true);
     }
-    if (RTC.LastError() != 0)
+    config.states.rtc = (RTC.LastError() == 0);
+    if (!config.states.rtc)
     {
         Serial.println(F("[Time] no rtc module"));
         Serial.print(F("[Time] RTC error: "));
         Serial.println(RTC.LastError());
-        config.states.rtc = false;
         setSyncProvider(getNTPTime);
     }
     else
@@ -188,7 +188,6 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
         Serial.println(F("[Time] RTC found"));
         RTC.Enable32kHzPin(false);
         RTC.SetSquareWavePin(DS3231SquareWavePin_ModeNone);
-        config.states.rtc = true;
         setSyncProvider(getRTCTime);
     }
     // setSyncInterval(3600);

@@ -44,34 +44,84 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
     }
 }
 
-void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+static const size_t PROTOBUF_BODY_MAX = 512;
+
+static uint8_t *assembleProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
+    if (total == 0 || total > PROTOBUF_BODY_MAX)
+    {
+        request->send(400);
+        return nullptr;
+    }
+    if (index > total || len > total - index)
+    {
+        request->send(400);
+        return nullptr;
+    }
     if (!index)
     {
         Serial.printf("BodyStart: %u B\n", total);
+        if (request->_tempObject != NULL)
+        {
+            free(request->_tempObject);
+            request->_tempObject = NULL;
+        }
+        request->_tempObject = malloc(total);
+        if (request->_tempObject == NULL)
+        {
+            request->send(500);
+            return nullptr;
+        }
     }
+    if (request->_tempObject == NULL)
+    {
+        request->send(500);
+        return nullptr;
+    }
+    uint8_t *buffer = (uint8_t *)request->_tempObject;
     for (size_t i = 0; i < len; i++)
     {
-        buffer[i] = data[i];
+        if (index + i >= total || index + i >= PROTOBUF_BODY_MAX)
+        {
+            request->send(400);
+            return nullptr;
+        }
+        buffer[index + i] = data[i];
     }
-    if (index + len == total)
+    if (index + len != total)
     {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return nullptr;
     }
-    /* Allocate space for the decoded message. */
-    domopool_Relay locswitch = domopool_Relay_init_default;
+    Serial.printf("BodyEnd: %u B\n", total);
+    return buffer;
+}
 
-    /* Create a stream that reads from the buffer. */
+static bool decodeProtobufBody(AsyncWebServerRequest *request, const uint8_t *buffer, size_t total, const pb_msgdesc_t *fields, void *dest)
+{
     pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_Relay_fields, &locswitch);
-
-    /* Check for errors... */
+    bool status = pb_decode(&stream, fields, dest);
     if (!status)
     {
         printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
         request->send(500);
+        return false;
+    }
+    return true;
+}
+
+void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+{
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
+    {
+        return;
+    }
+    /* Allocate space for the decoded message. */
+    domopool_Relay locswitch = domopool_Relay_init_default;
+
+    if (!decodeProtobufBody(request, buffer, total, domopool_Relay_fields, &locswitch))
+    {
+        return;
     }
 
     switch (locswitch.state)
@@ -86,163 +136,98 @@ void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, 
     default:
         break;
     }
+    request->send(200);
 }
 
 void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
-    if (!index)
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
     {
-        Serial.printf("BodyStart: %u B\n", total);
-    }
-    for (size_t i = 0; i < len; i++)
-    {
-        buffer[i] = data[i];
-    }
-    if (index + len == total)
-    {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return;
     }
     /* Allocate space for the decoded message. */
     domopool_Pump pump = domopool_Pump_init_default;
 
-    /* Create a stream that reads from the buffer. */
-    pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_Pump_fields, &pump);
-
-    /* Check for errors... */
-    if (!status)
+    if (!decodeProtobufBody(request, buffer, total, domopool_Pump_fields, &pump))
     {
-        printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
-        request->send(500);
+        return;
     }
 
     setPumpTime(pump.timing);
+    request->send(200);
 }
 
 void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
-    if (!index)
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
     {
-        Serial.printf("BodyStart: %u B\n", total);
-    }
-    for (size_t i = 0; i < len; i++)
-    {
-        buffer[i] = data[i];
-    }
-    if (index + len == total)
-    {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return;
     }
     /* Allocate space for the decoded message. */
     domopool_Mqtt mqtt = domopool_Mqtt_init_default;
 
-    /* Create a stream that reads from the buffer. */
-    pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_Mqtt_fields, &mqtt);
-
-    /* Check for errors... */
-    if (!status)
+    if (!decodeProtobufBody(request, buffer, total, domopool_Mqtt_fields, &mqtt))
     {
-        printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
+        return;
     }
     setMqtt(mqtt.server);
+    request->send(200);
 }
 
 void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
-    if (!index)
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
     {
-        Serial.printf("BodyStart: %u B\n", total);
-    }
-    for (size_t i = 0; i < len; i++)
-    {
-        buffer[i] = data[i];
-    }
-    if (index + len == total)
-    {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return;
     }
     /* Allocate space for the decoded message. */
     domopool_AnalogSensor sens = domopool_AnalogSensor_init_default;
 
-    /* Create a stream that reads from the buffer. */
-    pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_AnalogSensor_fields, &sens);
-
-    /* Check for errors... */
-    if (!status)
+    if (!decodeProtobufBody(request, buffer, total, domopool_AnalogSensor_fields, &sens))
     {
-        printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
+        return;
     }
     setWP(sens);
+    request->send(200);
 }
 
 void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
-    if (!index)
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
     {
-        Serial.printf("BodyStart: %u B\n", total);
-    }
-    for (size_t i = 0; i < len; i++)
-    {
-        buffer[i] = data[i];
-    }
-    if (index + len == total)
-    {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return;
     }
     /* Allocate space for the decoded message. */
     domopool_Sensors sens = domopool_Sensors_init_default;
 
-    /* Create a stream that reads from the buffer. */
-    pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_Sensors_fields, &sens);
-
-    /* Check for errors... */
-    if (!status)
+    if (!decodeProtobufBody(request, buffer, total, domopool_Sensors_fields, &sens))
     {
-        printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
+        return;
     }
     setADC(sens);
+    request->send(200);
 }
 
 void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    uint8_t buffer[total];
-    if (!index)
+    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    if (buffer == nullptr)
     {
-        Serial.printf("BodyStart: %u B\n", total);
-    }
-    for (size_t i = 0; i < len; i++)
-    {
-        buffer[i] = data[i];
-    }
-    if (index + len == total)
-    {
-        Serial.printf("BodyEnd: %u B\n", total);
+        return;
     }
     /* Allocate space for the decoded message. */
     domopool_Limits limits = domopool_Limits_init_default;
 
-    /* Create a stream that reads from the buffer. */
-    pb_istream_t stream = pb_istream_from_buffer(buffer, total);
-    /* Now we are ready to decode the message. */
-    bool status = pb_decode(&stream, domopool_Limits_fields, &limits);
-
-    /* Check for errors... */
-    if (!status)
+    if (!decodeProtobufBody(request, buffer, total, domopool_Limits_fields, &limits))
     {
-        printf("Decoding failed: %s\n", PB_GET_ERROR(&stream));
+        return;
     }
     setLimits(limits);
+    request->send(200);
 }
 
 bool checkIP(const char *ip)
@@ -403,7 +388,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -429,7 +417,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -447,7 +438,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -506,7 +500,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -540,7 +537,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -558,7 +558,10 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
-            request->send(200);
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
         },
         NULL,
         [](AsyncWebServerRequest *request,
@@ -649,10 +652,14 @@ bool startNetwork(const char *ssid, const char *password, domopool_Config &confi
         Serial.print(F("[WiFi] IP address: "));
         Serial.println(WiFi.localIP());
 
-        strcpy(config.network.ip, WiFi.localIP().toString().c_str());
-        strcpy(config.network.gateway, WiFi.gatewayIP().toString().c_str());
-        strcpy(config.network.dns, WiFi.dnsIP().toString().c_str());
-        strcpy(config.network.netmask, WiFi.subnetMask().toString().c_str());
+        String ip = WiFi.localIP().toString();
+        String gateway = WiFi.gatewayIP().toString();
+        String dns = WiFi.dnsIP().toString();
+        String netmask = WiFi.subnetMask().toString();
+        strlcpy(config.network.ip, ip.c_str(), sizeof(config.network.ip));
+        strlcpy(config.network.gateway, gateway.c_str(), sizeof(config.network.gateway));
+        strlcpy(config.network.dns, dns.c_str(), sizeof(config.network.dns));
+        strlcpy(config.network.netmask, netmask.c_str(), sizeof(config.network.netmask));
 
         startServer(config);
 

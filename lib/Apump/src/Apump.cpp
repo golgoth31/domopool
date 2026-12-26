@@ -126,7 +126,24 @@ void setFilterState(domopool_Config &config, int hour)
     bool chOn = config.pump.force_ch;
     bool save_temp = false;
 
-    int8_t tempWaterAbs = (int)config.metrics.saved_twater;
+    int tempWaterAbs = (int)config.metrics.saved_twater;
+    if (tempWaterAbs < 0)
+    {
+        tempWaterAbs = 0;
+    }
+    else if (tempWaterAbs > 30)
+    {
+        tempWaterAbs = 30;
+    }
+
+    if (hour < 0)
+    {
+        hour = 0;
+    }
+    else if (hour > 23)
+    {
+        hour = 23;
+    }
 
     // We set the default state depending on temp and hour and automatic
     if (config.pump.automatic)
