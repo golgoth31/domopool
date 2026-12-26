@@ -1,4 +1,5 @@
 #include "Aconfig.h"
+#include "ConfigValidation.h"
 
 const char *networkFile = "/network.jsn";
 Preferences prefs;
@@ -73,7 +74,7 @@ void pref2config(domopool_Config &config)
     config.sensors.ph.vmin = prefs.getFloat("ph_vmin", 0);
     config.sensors.ph.vmax = prefs.getFloat("ph_vmax", 0);
     config.sensors.ph.adc_pin = prefs.getShort("ph_adc_pin", 2);
-    config.sensors.ph.precision_factor = prefs.getShort("ph_prec_fact", 100);
+    config.sensors.ph.precision_factor = nonzeroFactor(prefs.getShort("ph_prec_fact", 100), 100);
     config.sensors.ph.auto_cal = prefs.getBool("ph_auto_cal", true);
 
     config.sensors.ch.enabled = prefs.getBool("ch_enabled", false);
@@ -82,7 +83,7 @@ void pref2config(domopool_Config &config)
     config.sensors.ch.vmin = prefs.getFloat("ch_vmin", 0);
     config.sensors.ch.vmax = prefs.getFloat("ch_vmax", 0);
     config.sensors.ch.adc_pin = prefs.getShort("ch_adc_pin", 1);
-    config.sensors.ch.precision_factor = prefs.getShort("ch_prec_fact", 100);
+    config.sensors.ch.precision_factor = nonzeroFactor(prefs.getShort("ch_prec_fact", 100), 100);
     config.sensors.ch.auto_cal = prefs.getBool("ch_auto_cal", true);
 
     config.sensors.wp.enabled = prefs.getBool("wp_enabled", false);
@@ -92,12 +93,12 @@ void pref2config(domopool_Config &config)
     config.sensors.wp.vmax = prefs.getUInt("wp_vmax", 4500000);
     config.sensors.wp.v_accuracy = prefs.getUInt("v_accuracy", 1000000);
     config.sensors.wp.adc_pin = prefs.getShort("wp_adc_pin", 3);
-    config.sensors.wp.precision_factor = prefs.getShort("wp_prec_fact", 100);
+    config.sensors.wp.precision_factor = nonzeroFactor(prefs.getShort("wp_prec_fact", 100), 100);
     config.sensors.wp.auto_cal = prefs.getBool("wp_auto_cal", true);
 
     config.sensors.wait_for_conversion = prefs.getBool("waitConvertion", true);
     config.sensors.temp_resolution = prefs.getShort("tempResolution", 12);
-    config.sensors.precision_factor = prefs.getShort("precisonFact", 10);
+    config.sensors.precision_factor = nonzeroFactor(prefs.getShort("precisonFact", 10), 10);
     config.sensors.twin.enabled = prefs.getBool("twin_enabled", false);
     config.sensors.twin.init = prefs.getBool("twin_init", false);
     config.sensors.twout.enabled = true;
@@ -132,6 +133,17 @@ void pref2config(domopool_Config &config)
     config.limits.tw_min = prefs.getFloat("tw_min", 2);
     config.limits.tw_max = prefs.getFloat("tw_max", 30);
     config.limits.tamb_min = prefs.getFloat("tamb_min", 0);
+
+    if (!validPressureLimits(config.limits.wp_min, config.limits.wp_max))
+    {
+        config.limits.wp_min = 200000;
+        config.limits.wp_max = 2000000;
+    }
+    if (config.limits.tw_min >= config.limits.tw_max)
+    {
+        config.limits.tw_min = 2;
+        config.limits.tw_max = 30;
+    }
 
     config.alarms.reboot = prefs.getBool("reboot", false);
 }
@@ -218,6 +230,7 @@ void config2pref(domopool_Config &config)
     prefs.putShort("wp_t_accuracy", config.sensors.wp.threshold_accuracy);
     prefs.putUInt("wp_vmin", config.sensors.wp.vmin);
     prefs.putUInt("wp_vmax", config.sensors.wp.vmax);
+    prefs.putUInt("v_accuracy", config.sensors.wp.v_accuracy);
     prefs.putShort("wp_adc_pin", config.sensors.wp.adc_pin);
     prefs.putShort("wp_prec_fact", config.sensors.wp.precision_factor);
     prefs.putBool("wp_auto_cal", config.sensors.wp.auto_cal);
