@@ -8,7 +8,6 @@ const char *localIP;
 byte mac[] = {0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED};
 int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
-const int ConfigDocSize = 2048;
 bool wifiEnabled = true;
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -331,13 +330,14 @@ void startServer(domopool_Config &config)
             strcpy(infos.board_name, ARDUINO_BOARD);
             strcpy(infos.compile, compile.c_str());
             infos.has_versions = true;
-            strcpy(infos.versions.domopool, STR(DOMOPOOL_VERSION));
+            strcpy(infos.versions.domopool, DOMOPOOL_STR(DOMOPOOL_VERSION));
             strcpy(infos.versions.esp_idf, esp_get_idf_version());
             infos.versions.platformio = PLATFORMIO;
             strcpy(infos.versions.tft_espi, TFT_ESPI_VERSION);
             strcpy(infos.versions.xtensa, __VERSION__);
             strcpy(infos.versions.dallastemp, DALLASTEMPLIBVERSION);
-            strcpy(infos.versions.ads1115, (const char *)ADS1X15_LIB_VERSION);
+            strncpy(infos.versions.ads1115, "0.6.2", sizeof(infos.versions.ads1115) - 1);
+            infos.versions.ads1115[sizeof(infos.versions.ads1115) - 1] = '\0';
             strcpy(infos.versions.nanopb, NANOPB_VERSION);
             strcpy(infos.versions.mqtt, "3.1.1");
             strcpy(infos.versions.arduinojson, ARDUINOJSON_VERSION);
@@ -684,7 +684,7 @@ void restartNetwork(const char *ssid, const char *password, domopool_Config &con
 void sendMetricsMqtt(domopool_Config &config)
 {
     strcpy(config.metrics.time, getCurrentTimeAsString().c_str());
-    DynamicJsonDocument doc(ConfigDocSize);
+    JsonDocument doc;
     metrics2doc(config, doc);
     String output = "";
     serializeJson(doc, output);
@@ -700,7 +700,7 @@ void sendMetricsMqtt(domopool_Config &config)
 
 void sendStatesMqtt(domopool_Config &config)
 {
-    DynamicJsonDocument doc(ConfigDocSize);
+    JsonDocument doc;
     states2doc(config, doc);
     String output = "";
     serializeJson(doc, output);
@@ -716,7 +716,7 @@ void sendStatesMqtt(domopool_Config &config)
 
 void sendAlarmsMqtt(domopool_Config &config)
 {
-    DynamicJsonDocument doc(ConfigDocSize);
+    JsonDocument doc;
     alarms2doc(config, doc);
     String output = "";
     serializeJson(doc, output);
@@ -732,7 +732,7 @@ void sendAlarmsMqtt(domopool_Config &config)
 
 void sendTempsMqtt(domopool_Config &config)
 {
-    DynamicJsonDocument doc(ConfigDocSize);
+    JsonDocument doc;
     temps2doc(config, doc);
     String output = "";
     serializeJson(doc, output);

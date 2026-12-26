@@ -1,6 +1,5 @@
 #include "Aconfig.h"
 
-const int ConfigDocSize = 1024;
 const char *networkFile = "/network.jsn";
 Preferences prefs;
 String defaultNtpServer = "fr.pool.ntp.org";

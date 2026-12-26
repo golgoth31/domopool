@@ -1,4 +1,5 @@
 #include "Asensors.h"
+#include <Wire.h>
 
 Preferences sensPrefs;
 
@@ -307,7 +308,8 @@ bool setADS1115(domopool_Config &config, ADS1115 &ads)
 
 void initializeADS115(domopool_Config &config, ADS1115 &ads, int sda, int scl)
 {
-    if (ads.begin(sda, scl))
+    Wire.begin(sda, scl);
+    if (ads.begin())
     {
         config.alarms.ads1115.not_started = false;
         if (!setADS1115(config, ads))
