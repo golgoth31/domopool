@@ -1,5 +1,6 @@
 #include "Anetwork.h"
 #include "NetworkAuthorization.h"
+#include "ProtobufBodyBuffer.h"
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -96,55 +97,44 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
     }
 }
 
-static const size_t PROTOBUF_BODY_MAX = 512;
-
-static uint8_t *assembleProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+static ProtobufBodyBuffer *assembleProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    if (total == 0 || total > PROTOBUF_BODY_MAX)
+    AsyncWebServerResponse *existingResponse = request->getResponse();
+    if (existingResponse != nullptr && existingResponse->code() != 200)
     {
-        request->send(400);
         return nullptr;
     }
-    if (index > total || len > total - index)
+
+    ProtobufBodyBuffer *buffer = (ProtobufBodyBuffer *)request->_tempObject;
+    if (buffer == nullptr)
     {
-        request->send(400);
-        return nullptr;
-    }
-    if (!index)
-    {
-        Serial.printf("BodyStart: %u B\n", total);
-        if (request->_tempObject != NULL)
-        {
-            free(request->_tempObject);
-            request->_tempObject = NULL;
-        }
-        request->_tempObject = malloc(total);
-        if (request->_tempObject == NULL)
-        {
-            request->send(500);
-            return nullptr;
-        }
-    }
-    if (request->_tempObject == NULL)
-    {
-        request->send(500);
-        return nullptr;
-    }
-    uint8_t *buffer = (uint8_t *)request->_tempObject;
-    for (size_t i = 0; i < len; i++)
-    {
-        if (index + i >= total || index + i >= PROTOBUF_BODY_MAX)
+        if (index != 0)
         {
             request->send(400);
             return nullptr;
         }
-        buffer[index + i] = data[i];
+        Serial.printf("BodyStart: %u B\n", total);
+        buffer = (ProtobufBodyBuffer *)calloc(1, sizeof(ProtobufBodyBuffer));
+        if (buffer == nullptr)
+        {
+            request->send(500);
+            return nullptr;
+        }
+        buffer->expected = total;
+        request->_tempObject = buffer;
     }
-    if (index + len != total)
+    if (!buffer->append(index, data, len))
+    {
+        request->send(400);
+        free(buffer);
+        request->_tempObject = nullptr;
+        return nullptr;
+    }
+    if (!buffer->complete())
     {
         return nullptr;
     }
-    Serial.printf("BodyEnd: %u B\n", total);
+    Serial.printf("BodyEnd: %u B\n", buffer->expected);
     return buffer;
 }
 
@@ -163,12 +153,15 @@ static bool decodeProtobufBody(AsyncWebServerRequest *request, const uint8_t *bu
 
 static bool readProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total, const pb_msgdesc_t *fields, void *dest)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    ProtobufBodyBuffer *buffer = assembleProtobufBody(request, data, len, index, total);
     if (buffer == nullptr)
     {
         return false;
     }
-    return decodeProtobufBody(request, buffer, total, fields, dest);
+    bool status = decodeProtobufBody(request, buffer->data, buffer->expected, fields, dest);
+    free(buffer);
+    request->_tempObject = nullptr;
+    return status;
 }
 
 void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
