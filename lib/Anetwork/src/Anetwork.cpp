@@ -486,7 +486,9 @@ void startOTA()
 void startServer(domopool_Config &config)
 {
     ensureConfigSnapshotMutex();
+    xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
     configSnapshot = config;
+    xSemaphoreGive(configSnapshotMutex);
     postEnabled = config.network.allow_post;
     // Serving pages
     // root

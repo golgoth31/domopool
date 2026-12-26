@@ -162,3 +162,23 @@ compile_proto_cxx "$ROOT/test/host/test_network_snapshot.cpp" \
 c++ "${CXXFLAGS[@]}" "${COMMON_OBJECTS[@]}" "${PROTO_OBJECTS[@]}" \
   "$SNAPSHOT_TEST_OBJECT" -o "$BUILD_DIR/test_network_snapshot"
 "$BUILD_DIR/test_network_snapshot"
+
+python3 - "$ROOT/lib/Anetwork/src/Anetwork.cpp" <<'PY'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1]).read_text()
+start = source.index("void startServer(domopool_Config &config)")
+prologue = source[start:source.index("    // Serving pages", start)]
+take = "xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);"
+write = "configSnapshot = config;"
+give = "xSemaphoreGive(configSnapshotMutex);"
+
+if prologue.count(write) != 1:
+    raise SystemExit("FAIL: expected one startServer snapshot initialization write")
+if take not in prologue or give not in prologue:
+    raise SystemExit("FAIL: startServer snapshot initialization is not mutex-protected")
+if not prologue.index(take) < prologue.index(write) < prologue.index(give):
+    raise SystemExit("FAIL: startServer snapshot write must be between mutex take and give")
+print("OK: startServer snapshot initialization is mutex-protected")
+PY

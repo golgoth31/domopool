@@ -145,6 +145,15 @@ int main()
   expectValues(requestConfig(), "captured-mqtt", 202, 22, 2002,
                "captured snapshot");
 
+  // Re-enter startServer through the public restartNetwork path with changed
+  // values, then mutate live config again before reading the reinitialized
+  // snapshot through the production GET route.
+  setValues(config, "restart-mqtt", 404, 44, 4004);
+  restartNetwork("ssid", "password", config);
+  setValues(config, "post-restart-live", 505, 55, 5005);
+  expectValues(requestConfig(), "restart-mqtt", 404, 44, 4004,
+               "restart re-entry snapshot");
+
   std::printf("OK: production config snapshot route tests passed\n");
   return 0;
 }
