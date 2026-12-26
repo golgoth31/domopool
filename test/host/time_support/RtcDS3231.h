@@ -51,6 +51,7 @@ public:
 
     void SetIsRunning(bool value)
     {
+        ++setIsRunningCalls;
         running = value;
         lastError = setIsRunningError;
     }
@@ -82,4 +83,5 @@ public:
     RtcDateTime lastSetDateTime{};
     int getDateTimeCalls = 0;
     int setDateTimeCalls = 0;
+    int setIsRunningCalls = 0;
 };

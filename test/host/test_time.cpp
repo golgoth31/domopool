@@ -197,6 +197,49 @@ void testRtcInitSuccessClearsAlarm()
     expect(hostSyncProvider == getRTCTime, "successful RTC initialization selects RTC sync");
 }
 
+void testOngoingRtcReadFailureUpdatesStateAndAlarm()
+{
+    resetHost();
+    domopool_Config config{};
+    initSystemTime(config, 35, 34);
+    RTC.getDateTimeError = 7;
+
+    expect(hostSyncProvider() == 0, "ongoing RTC sync returns zero after a read failure");
+    expect(!config.states.rtc, "ongoing RTC read failure clears states.rtc");
+    expect(config.alarms.rtc, "ongoing RTC read failure sets alarms.rtc");
+}
+
+void testOngoingRtcReadSuccessUpdatesStateAndAlarm()
+{
+    resetHost();
+    domopool_Config config{};
+    initSystemTime(config, 35, 34);
+    config.states.rtc = false;
+    config.alarms.rtc = true;
+    RTC.dateTime = RtcDateTime(2024, 1, 2, 3, 4, 5);
+
+    expect(hostSyncProvider() == 1700000000, "ongoing RTC sync returns the successful read");
+    expect(config.states.rtc, "successful ongoing RTC read restores states.rtc");
+    expect(!config.alarms.rtc, "successful ongoing RTC read clears alarms.rtc");
+}
+
+void testSetIsRunningFailureUpdatesStateAndAlarm()
+{
+    resetHost();
+    RTC.running = false;
+    RTC.setIsRunningError = 6;
+    domopool_Config config{};
+    config.states.rtc = true;
+    config.alarms.rtc = false;
+
+    initSystemTime(config, 35, 34);
+
+    expect(RTC.setIsRunningCalls == 1, "stopped RTC initialization attempts SetIsRunning once");
+    expect(!config.states.rtc, "SetIsRunning failure clears states.rtc");
+    expect(config.alarms.rtc, "SetIsRunning failure sets alarms.rtc");
+    expect(hostSyncProvider == getNTPTime, "SetIsRunning failure selects NTP sync");
+}
+
 void testFormatCurrentTimeUsesUtc()
 {
     resetHost();
@@ -222,6 +265,9 @@ int main()
     testRtcWriteSuccessClearsAlarm();
     testRtcInitFailureUpdatesStateAndAlarm();
     testRtcInitSuccessClearsAlarm();
+    testOngoingRtcReadFailureUpdatesStateAndAlarm();
+    testOngoingRtcReadSuccessUpdatesStateAndAlarm();
+    testSetIsRunningFailureUpdatesStateAndAlarm();
     testFormatCurrentTimeUsesUtc();
 
     if (failures != 0)

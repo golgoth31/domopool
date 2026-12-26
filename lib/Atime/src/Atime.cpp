@@ -4,6 +4,7 @@
 
 tm timedata;
 RtcDateTime rdt;
+static domopool_Config *rtcConfig = nullptr;
 
 RtcDS3231<TwoWire>
     RTC(Wire);
@@ -97,7 +98,17 @@ time_t getRTCTime()
     rdt = RTC.GetDateTime();
     if (RTC.LastError() != 0)
     {
+        if (rtcConfig != nullptr)
+        {
+            rtcConfig->states.rtc = false;
+            rtcConfig->alarms.rtc = true;
+        }
         return 0;
+    }
+    if (rtcConfig != nullptr)
+    {
+        rtcConfig->states.rtc = true;
+        rtcConfig->alarms.rtc = false;
     }
     tmElements_t tmElem;
     tmElem.Day = rdt.Day();
@@ -141,6 +152,7 @@ String getCurrentTimeAsString()
 
 void initSystemTime(domopool_Config &config, int sda, int scl)
 {
+    rtcConfig = &config;
     configTime(
         config.network.ntp.timezone,
         config.network.ntp.day_light,
