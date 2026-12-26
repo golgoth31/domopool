@@ -47,6 +47,7 @@ public:
 
     void Begin(int, int) { lastError = beginError; }
     uint8_t LastError() { return lastError; }
+    bool IsDateTimeValid() { return dateTimeValid; }
     bool GetIsRunning() { return running; }
 
     void SetIsRunning(bool value)
@@ -67,6 +68,11 @@ public:
     {
         ++setDateTimeCalls;
         lastSetDateTime = value;
+        if (setDateTimeError == 0)
+        {
+            dateTime = value;
+            dateTimeValid = true;
+        }
         lastError = setDateTimeError;
     }
 
@@ -90,6 +96,7 @@ public:
     uint8_t setSquareWavePinError = 0;
     uint8_t lastError = 0;
     bool running = true;
+    bool dateTimeValid = true;
     RtcDateTime dateTime{};
     RtcDateTime lastSetDateTime{};
     int getDateTimeCalls = 0;

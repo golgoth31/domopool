@@ -115,6 +115,13 @@ void testAuthorizedHandler() {
     assert(sideEffectCalls == 1);
     assert(publicRequest.authenticateCalls == 0);
     assert(publicRequest.challengeCalls == 0);
+
+    // A POST route that is missing from requiresAuth() still fails closed.
+    sideEffectCalls = 0;
+    FakeRequest unlistedPost{"/unlisted", FakeMethod::Post, FakeAuthType::Basic, false};
+    assert(!runProtectedHandler(unlistedPost, "secret", true, sideEffectCalls));
+    assert(sideEffectCalls == 0);
+    assertBasicChallenge(unlistedPost);
 }
 
 AuthResult authDecision(bool protectedPath, bool isPost, bool allowPost,
@@ -126,7 +133,15 @@ AuthResult authDecision(bool protectedPath, bool isPost, bool allowPost,
 int main() {
     assert(requiresAuth("/api/v1/relay"));
     assert(requiresAuth("/ui/upload"));
+    assert(requiresAuth("/ui/upload/"));
+    assert(requiresAuth("/ui/upload/x"));
+    assert(!requiresAuth("/ui/uploads.js"));
+    assert(!requiresAuth(nullptr));
     assert(!requiresAuth("/ui/bundle.js"));
+    assert(!allowedUploadName("bundle.js~"));
+    assert(!allowedUploadName(".upload-1.tmp"));
+    assert(isUploadBackup("/bundle.js~") && !isUploadBackup("/bundle.js"));
+    assert(isUploadTemporary("/.upload-1.tmp") && !isUploadTemporary("/bundle.js"));
     assert(!allowedUploadName("../bundle.js"));
     assert(!allowedUploadName("dir/bundle.js"));
     assert(allowedUploadName("bundle.js"));

@@ -37,9 +37,10 @@ La stratégie retenue est une correction incrémentale et priorisée, avec une r
 
 - Conserver les modules existants et leurs interfaces publiques.
 - Faire du `loop()` le seul point d’application des commandes réseau critiques afin d’éviter les accès concurrents à la configuration.
-- Invalider les mesures lorsque leur acquisition échoue, puis conditionner les alarmes et commandes de pompes à des données fraîches.
-- Remplacer les durées relatives fondées sur l’horloge NTP/RTC par un compteur monotone, sans changer le format persisté.
-- Sécuriser les endpoints sensibles et l’upload, en conservant les réponses compatibles pour les clients existants lorsque possible.
+- Invalider les mesures lorsque leur acquisition échoue, puis conditionner les alarmes et commandes de pompes à des données fraîches. La sonde d’air ne sert qu’au hors-gel : sa perte n’arrête pas la filtration, et un hors-gel valide reste actif sans sonde d’eau.
+- Verrouiller les déclenchements haute/basse pression jusqu’à l’acquittement des alarmes, et ne jamais désactiver automatiquement la protection.
+- Remplacer les durées relatives fondées sur l’horloge NTP/RTC par un compteur monotone, sans changer le format persisté. Exception : `forceStartTime` contient désormais une valeur `millis()`, remise à zéro au démarrage.
+- Sécuriser les endpoints sensibles et l’upload, en conservant les réponses compatibles pour les clients existants lorsque possible. Exception volontaire : les en-têtes CORS génériques (`Access-Control-Allow-*: *`) sont supprimés, car ils exposaient les commandes à n’importe quelle page web ; l’UI doit être servie par le contrôleur.
 - Ajouter des tests hôtes pour la logique pure et conserver le build ESP32 comme validation d’intégration.
 
 ## Lots d’implémentation

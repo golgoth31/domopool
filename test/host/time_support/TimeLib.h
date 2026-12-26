@@ -51,4 +51,10 @@ inline const char *monthShortStr(int) { return "Feb"; }
 inline void setSyncProvider(time_t (*provider)())
 {
     hostSyncProvider = provider;
+    // The real TimeLib synchronises immediately.
+    const time_t value = provider();
+    if (value != 0)
+    {
+        setTime(value);
+    }
 }

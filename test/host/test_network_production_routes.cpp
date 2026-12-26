@@ -214,6 +214,15 @@ int main() {
   require(hostSpiiffsOpenCalls == 0,
           "unauthenticated upload callback opened SPIFFS");
 
+  // The library routes every path below /ui/upload/ to the same handler.
+  for (const char *path : {"/ui/upload/", "/ui/upload/x", "/ui/upload/x/y"}) {
+    expectBasicChallenge(exchange(buildRequest(
+        "POST", path, std::string(),
+        uploadBody, "multipart/form-data; boundary=" + boundary)));
+    require(hostSpiiffsOpenCalls == 0,
+            "unauthenticated upload below /ui/upload/ opened SPIFFS");
+  }
+
   // Body callback guards on all six production protobuf body routes. Valid
   // protobuf bodies would trigger side effects if their guards were absent.
   domopool_Relay relay = domopool_Relay_init_default;

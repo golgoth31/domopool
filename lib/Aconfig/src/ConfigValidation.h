@@ -8,6 +8,10 @@ constexpr uint32_t DEFAULT_V_ACCURACY = 1000000;
 constexpr uint32_t MAX_V_ACCURACY = 1UL << 24;
 constexpr uint32_t MAX_PRESSURE_ACCURACY = 100;
 constexpr uint32_t MAX_SCALED_WP_VOLT = UINT32_MAX - 1;
+// The ADS1115 has four single-ended channels. The pressure sensor is wired to 3.
+constexpr uint32_t MAX_ADC_PIN = 3;
+constexpr uint32_t DEFAULT_WP_ADC_PIN = 3;
+constexpr uint32_t DEFAULT_WP_0_DERIVE = 10000;
 constexpr float MIN_CONFIG_TEMPERATURE_C = -55.0f;
 constexpr float MAX_CONFIG_TEMPERATURE_C = 125.0f;
 constexpr float MAX_CH_CONFIG_VALUE = 1000.0f;

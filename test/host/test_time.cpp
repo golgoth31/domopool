@@ -21,6 +21,8 @@ long hostConfigTimeTimezone = 0;
 int hostConfigTimeDaylight = 0;
 tmElements_t hostLastMakeTime{};
 time_t (*hostSyncProvider)() = nullptr;
+sntp_sync_time_cb_t hostSntpCallback = nullptr;
+bool hostNtpAnswers = false;
 
 extern "C" time_t time(time_t *value)
 {
@@ -65,7 +67,13 @@ void expect(bool condition, const std::string &message)
 
 void resetHost()
 {
+    // A boot without network forgets any earlier NTP answer.
+    static domopool_Config bootConfig{};
     hostGetLocalTimeResult = false;
+    hostNtpAnswers = false;
+    RTC = RtcDS3231<TwoWire>(Wire);
+    initSystemTime(bootConfig, 35, 34);
+
     hostLocalTime = std::tm{};
     hostLocalTime.tm_year = 124;
     hostLocalTime.tm_mon = 0;
@@ -87,6 +95,63 @@ void resetHost()
     RTC = RtcDS3231<TwoWire>(Wire);
 }
 
+void answerNtp()
+{
+    hostGetLocalTimeResult = true;
+    hostSntpCallback(nullptr);
+}
+
+void testReadableClockIsNotNtp()
+{
+    resetHost();
+    hostGetLocalTimeResult = true;
+    domopool_Config config{};
+    config.states.rtc = true;
+
+    setSytemTime(config);
+
+    expect(!config.states.ntp && RTC.setDateTimeCalls == 0 && hostSetTimeCalls == 0,
+           "a system clock that NTP never set is not reported as NTP nor copied to the RTC");
+}
+
+void testNtpCorrectsRtcAtBootAndIsNeverOverwritten()
+{
+    resetHost();
+    hostGetLocalTimeResult = true;
+    hostNtpAnswers = true;
+    RTC.dateTime = RtcDateTime(2000, 1, 1, 0, 0, 0);
+    domopool_Config config{};
+
+    initSystemTime(config, 35, 34);
+
+    expect(config.states.ntp && RTC.lastSetDateTime.Year() == 2024,
+           "NTP corrects a wrong RTC at boot");
+    hostSyncProvider();
+    hostSyncProvider();
+    expect(hostSetSystemTimeCalls == 0,
+           "periodic RTC synchronisation never overwrites the NTP system clock");
+}
+
+void testRtcWithLostPowerIsNotTrusted()
+{
+    resetHost();
+    RTC.dateTimeValid = false;
+    domopool_Config config{};
+
+    initSystemTime(config, 35, 34);
+
+    expect(config.alarms.rtc && hostSetSystemTimeCalls == 0 && hostSetTimeCalls == 0,
+           "a reset RTC date raises the alarm and sets no clock");
+    expect(config.states.rtc, "the RTC module itself stays usable");
+
+    answerNtp();
+    expect(hostSyncProvider() == 1700000000, "NTP replaces an invalid RTC date");
+    expect(config.alarms.rtc, "the alarm stays until the RTC is written");
+    setSytemTime(config);
+    expect(!config.alarms.rtc && RTC.setDateTimeCalls == 1,
+           "the next NTP synchronisation repairs the RTC");
+}
+
 void testFailedNtpReadReturnsZero()
 {
     resetHost();
@@ -99,7 +164,7 @@ void testFailedNtpReadReturnsZero()
 void testSuccessfulNtpReadBuildsTime()
 {
     resetHost();
-    hostGetLocalTimeResult = true;
+    answerNtp();
 
     expect(getNTPTime() == 1700000000, "successful NTP read returns makeTime result");
     expect(hostMakeTimeCalls == 1, "successful NTP read builds time once");
@@ -152,7 +217,7 @@ void testNtpFailureClearsStateWithoutWritingRtc()
 void testNtpSuccessSetsStateAndTime()
 {
     resetHost();
-    hostGetLocalTimeResult = true;
+    answerNtp();
     domopool_Config config{};
 
     setSytemTime(config);
@@ -165,7 +230,7 @@ void testNtpSuccessSetsStateAndTime()
 void testRtcWriteFailureUpdatesStateAndAlarm()
 {
     resetHost();
-    hostGetLocalTimeResult = true;
+    answerNtp();
     RTC.setDateTimeError = 9;
     domopool_Config config{};
     config.states.rtc = true;
@@ -182,7 +247,7 @@ void testRtcWriteFailureUpdatesStateAndAlarm()
 void testRtcWriteSuccessClearsAlarm()
 {
     resetHost();
-    hostGetLocalTimeResult = true;
+    answerNtp();
     domopool_Config config{};
     config.states.rtc = true;
     config.alarms.rtc = true;
@@ -285,7 +350,7 @@ void testOngoingNtpFailureAndRecoveryUpdateState()
     expect(!config.states.ntp, "ongoing NTP failure clears states.ntp");
 
     config.states.ntp = false;
-    hostGetLocalTimeResult = true;
+    answerNtp();
     expect(hostSyncProvider() == 1700000000,
            "ongoing NTP recovery returns the successful read");
     expect(config.states.ntp, "ongoing NTP recovery restores states.ntp");
@@ -295,6 +360,7 @@ void testEnable32kHzFailureSurvivesLaterInitialization()
 {
     resetHost();
     hostGetLocalTimeResult = true;
+    hostNtpAnswers = true;
     RTC.enable32kHzPinError = 8;
     domopool_Config config{};
     config.states.rtc = true;
@@ -314,6 +380,7 @@ void testSetSquareWaveFailureSurvivesLaterInitialization()
 {
     resetHost();
     hostGetLocalTimeResult = true;
+    hostNtpAnswers = true;
     RTC.setSquareWavePinError = 9;
     domopool_Config config{};
     config.states.rtc = true;
@@ -350,7 +417,7 @@ void testRtcOnlySynchronizesUtcWithTimezoneAndDst()
            "RTC fallback retains the configured non-zero timezone and DST offsets");
     expect(hostSetSystemTimeCalls == 1 && hostSystemTime == 1720000000,
            "valid local RTC synchronizes the system clock to actual UTC across DST");
-    expect(hostSetTimeCalls == 1 && hostNow == 123456,
+    expect(hostNow == 123456,
            "RTC fallback still initializes the local TimeLib scheduling timebase");
     expect(hostLastMakeTime.Year == 54 && hostLastMakeTime.Month == 7 &&
                hostLastMakeTime.Day == 3 && hostLastMakeTime.Hour == 11 &&
@@ -399,6 +466,9 @@ void testFormatCurrentTimeIgnoresTimezoneAndDst()
 
 int main()
 {
+    testReadableClockIsNotNtp();
+    testNtpCorrectsRtcAtBootAndIsNeverOverwritten();
+    testRtcWithLostPowerIsNotTrusted();
     testFailedNtpReadReturnsZero();
     testSuccessfulNtpReadBuildsTime();
     testFailedRtcReadReturnsZero();

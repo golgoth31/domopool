@@ -14,6 +14,9 @@ bool phOn = false;
 
 uint32_t phStartedMs;
 static bool blankChValid = false;
+// Set when a safety condition overrode the schedule, so that the schedule is
+// evaluated again on the next pass instead of at the next hour change.
+static bool scheduleRecheck = false;
 int pumpFilterRelayPin;
 int pumpPhRelayPin;
 int pumpChRelayPin;
@@ -179,7 +182,8 @@ void setFilterState(domopool_Config &config, int hour)
         else
         {
             // only change once per hour if needed
-            if (config.metrics.hour != static_cast<uint32_t>(hour) || config.pump.force_check)
+            if (config.metrics.hour != static_cast<uint32_t>(hour) ||
+                config.pump.force_check || scheduleRecheck)
             {
                 switch (config.pump.timing)
                 {
@@ -205,26 +209,6 @@ void setFilterState(domopool_Config &config, int hour)
             }
         }
 
-        if (fOn && !config.states.filter_on)
-        {
-            if (config.metrics.twater < config.metrics.saved_twater)
-            {
-                save_temp = true;
-            }
-            else
-            {
-                if (config.metrics.saved_twater >= config.limits.ch_temp_threshold_high || config.metrics.twater < config.limits.ch_temp_threshold_high)
-                {
-                    save_temp = true;
-                }
-                else
-                {
-                    pumpPrefs.putUInt("blank_ch", millis());
-                    blankChValid = true;
-                }
-            }
-        }
-
         if (config.metrics.saved_twater >= config.limits.ch_temp_threshold_high)
         {
             chOn = fOn;
@@ -236,17 +220,45 @@ void setFilterState(domopool_Config &config, int hour)
         }
     }
 
+    scheduleRecheck = false;
+    const bool waterValid = !isInvalidTemp(config.metrics.twater);
+
     if (!pressureSafetyAllows(config.sensors.wp.enabled,
                               config.alarms.wp_high,
                               config.alarms.wp_low,
                               config.alarms.wp_broken)) {
         fOn = false;
         chOn = false;
+        // Resume as soon as a latched trip has been reset.
+        scheduleRecheck = config.alarms.wp_high || config.alarms.wp_low;
     }
 
-    if (isInvalidTemp(config.metrics.twater) || isInvalidTemp(config.metrics.tamb)) {
-        fOn = false;
+    // Without a water temperature, never dose chlorine and do not run the filter,
+    // unless a valid ambient reading demands frost protection. The ambient probe
+    // only feeds frost detection, so losing it does not stop filtration.
+    if (!waterValid)
+    {
         chOn = false;
+        if (!config.alarms.tamb_frost)
+        {
+            fOn = false;
+            scheduleRecheck = true;
+        }
+    }
+
+    if (config.pump.automatic && waterValid && fOn && !config.states.filter_on)
+    {
+        if (config.metrics.twater < config.metrics.saved_twater ||
+            config.metrics.saved_twater >= config.limits.ch_temp_threshold_high ||
+            config.metrics.twater < config.limits.ch_temp_threshold_high)
+        {
+            save_temp = true;
+        }
+        else
+        {
+            pumpPrefs.putUInt("blank_ch", millis());
+            blankChValid = true;
+        }
     }
 
     // Apply states to relay only on transitions
@@ -273,9 +285,10 @@ void setFilterState(domopool_Config &config, int hour)
             }
         }
 
-        if (save_temp ||
-            (blankChValid &&
-             elapsedMilliseconds(millis(), pumpPrefs.getUInt("blank_ch", 0)) / 1000 > 1800))
+        if (waterValid &&
+            (save_temp ||
+             (blankChValid &&
+              elapsedMilliseconds(millis(), pumpPrefs.getUInt("blank_ch", 0)) / 1000 > 1800)))
         {
             config.metrics.saved_twater = config.metrics.twater;
             save_temp = true;
@@ -320,6 +333,16 @@ void setFilterState(domopool_Config &config, int hour)
 
 void setPhState(domopool_Config &config)
 {
+    // Must run even when pH is disabled: disabling it has to stop the dosing pump.
+    if (!config.sensors.ph.enabled)
+    {
+        phInject = false;
+        phOn = false;
+        digitalWrite(pumpPhRelayPin, HIGH);
+        config.states.ph_on = false;
+        return;
+    }
+
     // Ph pump have 10m cycles (600s)
     // activate pump for 20% of 10m if ph val is under threshold+0.15
     if ((config.metrics.ph <= config.sensors.ph.threshold) && !(phInject))

@@ -17,6 +17,8 @@ float roundVal(float val, uint8_t factor);
 uint32_t autoWPThreshold(domopool_Config &config);
 
 void disableWP() {}
+static unsigned long fakeMillis = 0;
+unsigned long millis() { return fakeMillis; }
 
 namespace {
 int failures = 0;
@@ -33,6 +35,7 @@ void expect(bool condition, const std::string &message)
 domopool_Config pressureConfig()
 {
     domopool_Config config{};
+    config.sensors.wp.enabled = true;
     config.sensors.wp.threshold = 100;
     config.sensors.wp.v_accuracy = 100;
     config.sensors.wp.auto_cal = false;
@@ -59,13 +62,19 @@ void checkFailedPressureRead(const char *label, ADS1115 &ads, bool notStarted,
     getWP(config, ads);
 
     expect(config.alarms.wp_broken, std::string(label) + ": failed read sets wp_broken");
-    expect(!config.alarms.wp_high, std::string(label) + ": failed read suppresses wp_high");
-    expect(!config.alarms.wp_low, std::string(label) + ": failed read suppresses wp_low");
+    expect(config.alarms.wp_high && config.alarms.wp_low,
+           std::string(label) + ": failed read does not release a latched trip");
     expect(config.metrics.wp == 0, std::string(label) + ": failed read clears wp metric");
     expect(config.metrics.wp_volt == UINT32_MAX,
            std::string(label) + ": failed read invalidates stale wp_volt");
+    expect(config.alarms.wp_value == 888,
+           std::string(label) + ": failed read keeps the value of a latched trip");
+
+    config.alarms.wp_high = false;
+    config.alarms.wp_low = false;
+    getWP(config, ads);
     expect(config.alarms.wp_value == 0,
-           std::string(label) + ": failed read clears the published wp_value alarm");
+           std::string(label) + ": failed read clears wp_value when nothing is latched");
 }
 
 domopool_Config temperatureConfig()
@@ -210,8 +219,8 @@ void testValidPressureReadClearsBroken()
     getWP(config, ads);
 
     expect(!config.alarms.wp_broken, "valid read clears an earlier wp_broken");
-    expect(!config.alarms.wp_high, "valid read recomputes wp_high");
-    expect(!config.alarms.wp_low, "valid read recomputes wp_low");
+    expect(config.alarms.wp_high && config.alarms.wp_low,
+           "a normal reading with the filter off does not release latched trips");
     expect(config.metrics.wp == 0, "valid read updates wp metric");
 }
 
@@ -227,11 +236,113 @@ void testFailedAutoCalibrationCanSetBroken()
     ADS1115 ads;
     ads.connected = true;
     ads.ready = true;
-    ads.voltage = 10;
+    ads.voltage = 0;
+    fakeMillis += 60000;
 
     getWP(config, ads);
 
-    expect(config.alarms.wp_broken, "failed auto-calibration sets wp_broken after a valid read");
+    expect(config.alarms.wp_broken,
+           "a voltage below the calibration window sets wp_broken after a valid read");
+
+    config.limits.wp_max = 100000;
+    ads.voltage = 10;
+    getWP(config, ads);
+    expect(!config.alarms.wp_broken && config.sensors.wp.threshold == 100,
+           "a voltage above the calibration window keeps the threshold and is not a fault");
+}
+
+void testPressureTripsLatchOnlyWhileProtectionIsEnabled()
+{
+    domopool_Config config = pressureConfig();
+    config.alarms.wp_high = false;
+    config.alarms.wp_low = false;
+    ADS1115 ads;
+    ads.voltage = 1;
+    blankFilterStart = 0;
+
+    getWP(config, ads);
+    expect(!config.alarms.wp_low, "one low reading is not yet a trip");
+    getWP(config, ads);
+    expect(config.alarms.wp_low, "the second low reading trips wp_low");
+    config.states.filter_on = false;
+    getWP(config, ads);
+    expect(config.alarms.wp_low, "stopping the filter keeps wp_low latched");
+
+    config.states.filter_on = true;
+    ads.voltage = 3.5;
+    getWP(config, ads);
+    expect(config.alarms.wp_high && config.alarms.wp_value == 1000,
+           "pressure at the limit trips wp_high and records its value");
+    ads.voltage = 2;
+    getWP(config, ads);
+    expect(config.alarms.wp_high, "wp_high stays latched after the pressure falls");
+
+    config.sensors.wp.enabled = false;
+    getWP(config, ads);
+    expect(!config.alarms.wp_high && !config.alarms.wp_low,
+           "disabled protection does not keep trips latched");
+}
+
+void testCalibrationWaitsForPressureToSettle()
+{
+    domopool_Config config = pressureConfig();
+    config.sensors.wp.auto_cal = true;
+    config.sensors.wp.vmin = 100;
+    config.sensors.wp.threshold_accuracy = 50;
+    config.sensors.wp.threshold = 80;
+    config.limits.wp_max = 100000;
+    config.limits.wp_0_derive = 1;
+    ADS1115 ads;
+    ads.voltage = 1.2f;
+    getWP(config, ads);
+
+    config.states.filter_on = false;
+    fakeMillis += 29999;
+    getWP(config, ads);
+    expect(config.sensors.wp.threshold == 80, "residual pressure is not used for calibration");
+    fakeMillis += 1;
+    getWP(config, ads);
+    expect(config.sensors.wp.threshold > 80, "calibration runs once the pressure has settled");
+}
+
+void testFailedProbeIsRetriedOnce()
+{
+    domopool_Config config = temperatureConfig();
+    DallasTemperature sensors;
+    sensors.readings[0] = DEVICE_DISCONNECTED_C;
+    sensors.readings[1] = 10;
+    sensors.recoverOnRetry = true;
+    sensors.recoveredReading = 21;
+
+    getDS18B20(config, sensors);
+
+    expect(config.metrics.twater == 21 && config.metrics.tamb == 10,
+           "one failed bus transaction is repaired by a second conversion");
+    expect(sensors.requests == 2, "a repaired probe costs a single extra conversion");
+}
+
+void testResetRegistersProbesAgain()
+{
+    sensPrefs.clear();
+    domopool_Config config = temperatureConfig();
+    config.sensors.precision_factor = 10;
+    DallasTemperature sensors;
+    sensors.readByAddress = true;
+    sensors.deviceCount = 2;
+    sensors.deviceAddresses[0][0] = 40;
+    sensors.deviceAddresses[1][0] = 41;
+    sensors.readings[0] = 22;
+    sensors.readings[1] = 12;
+
+    resetSensorsTempAddr(config);
+    expect(sensorRegistrationPending(), "a reset requests a new registration");
+    getDS18B20(config, sensors);
+
+    expect(!sensorRegistrationPending() && sensors.begins == 1,
+           "the next read scans the bus and registers the probes");
+    expect(config.metrics.twater == 22 && config.metrics.tamb == 12,
+           "temperatures are valid in the same read that follows a reset");
+    sensPrefs.clear();
 }
 
 void testInvalidWaterReadingInvalidatesMetricAndAlarms()
@@ -395,6 +506,10 @@ int main()
     testFailedPressureReads();
     testValidPressureReadClearsBroken();
     testFailedAutoCalibrationCanSetBroken();
+    testPressureTripsLatchOnlyWhileProtectionIsEnabled();
+    testCalibrationWaitsForPressureToSettle();
+    testFailedProbeIsRetriedOnce();
+    testResetRegistersProbesAgain();
     testInvalidWaterReadingInvalidatesMetricAndAlarms();
     testInvalidAmbientReadingInvalidatesMetricAndAlarm();
     testInvalidTwinDoesNotLeaveStaleWater();

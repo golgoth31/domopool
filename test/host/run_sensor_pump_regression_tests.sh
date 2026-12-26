@@ -40,3 +40,23 @@ c++ "${CXXFLAGS[@]}" "${COMMON_INCLUDES[@]}" \
   "$ROOT/lib/Aconfig/src/Aconfig.cpp" \
   -o "$BUILD_DIR/test_pump"
 "$BUILD_DIR/test_pump"
+
+# setup() and loop() of the real main.cpp, linked with the real modules above.
+if [[ ! -f "$ROOT/src/config.h" ]]; then
+  echo "FAIL: src/config.h not found; copy src/config.h.sample first" >&2
+  exit 1
+fi
+c++ "${CXXFLAGS[@]}" -Wno-unused-variable \
+  -I "$ROOT/test/host/main_support" \
+  -I "$ROOT/lib/Aconfig/src" \
+  "${COMMON_INCLUDES[@]}" \
+  -I "$ROOT/lib/Apump/src" \
+  -I "$ROOT/lib/Asensors/src" \
+  -I "$ARDUINOJSON_DIR" \
+  "$ROOT/test/host/test_main_loop.cpp" \
+  "$ROOT/src/main.cpp" \
+  "$ROOT/lib/Asensors/src/Asensors.cpp" \
+  "$ROOT/lib/Apump/src/Apump.cpp" \
+  "$ROOT/lib/Aconfig/src/Aconfig.cpp" \
+  -o "$BUILD_DIR/test_main_loop"
+"$BUILD_DIR/test_main_loop"

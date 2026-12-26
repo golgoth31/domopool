@@ -6,6 +6,8 @@
 #include <SafetyConfigValidation.h>
 
 #include <atomic>
+#include <string>
+#include <vector>
 
 #ifdef HOST
 #include <FreeRTOS.h>
@@ -29,6 +31,7 @@ static std::atomic<bool> postEnabled{true};
 domopool_Config configSnapshot;
 static SemaphoreHandle_t configSnapshotMutex = nullptr;
 static unsigned long lastMqttReconnectMs = 0;
+static bool uiStorageReady = true;
 static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
 
 static bool ensureConfigSnapshotMutex()
@@ -92,7 +95,7 @@ struct UiUploadState
     bool failed;
     bool backupCreated;
     char temporaryPath[64];
-    char backupPath[64];
+    char backupPath[259];
     char destinationPath[257];
 };
 
@@ -111,6 +114,10 @@ static void rollbackUiUploadBackup(UiUploadState *state)
     {
         state->backupCreated = false;
     }
+    else
+    {
+        Serial.printf("[UI] could not restore %s, it will be retried\n", state->destinationPath);
+    }
 }
 
 static void discardUiUploadBackup(UiUploadState *state)
@@ -122,6 +129,47 @@ static void discardUiUploadBackup(UiUploadState *state)
     if (SPIFFS.remove(state->backupPath))
     {
         state->backupCreated = false;
+    }
+    else
+    {
+        Serial.printf("[UI] could not remove %s\n", state->backupPath);
+    }
+}
+
+// Finish or undo uploads interrupted by a power loss.
+static void recoverUiUploads()
+{
+    std::vector<std::string> leftovers;
+    File root = SPIFFS.open("/", "r");
+    if (!root)
+    {
+        return;
+    }
+    for (File file = root.openNextFile(); file; file = root.openNextFile())
+    {
+        std::string path = file.name();
+        if (path.empty() || path[0] != '/')
+        {
+            path.insert(0, "/");
+        }
+        if (isUploadTemporary(path.c_str()) || isUploadBackup(path.c_str()))
+        {
+            leftovers.push_back(path);
+        }
+        file.close();
+    }
+    root.close();
+
+    for (const std::string &path : leftovers)
+    {
+        const std::string destination = path.substr(0, path.size() - 1);
+        // The destination only exists again once the new file is complete.
+        const bool restore = isUploadBackup(path.c_str()) &&
+                             !SPIFFS.exists(destination.c_str());
+        const bool ok = restore ? SPIFFS.rename(path.c_str(), destination.c_str())
+                                : SPIFFS.remove(path.c_str());
+        Serial.printf("[UI] %s %s: %s\n", restore ? "restore" : "remove", path.c_str(),
+                      ok ? "ok" : "failed");
     }
 }
 
@@ -186,6 +234,12 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
         return;
     }
 
+    if (!uiStorageReady)
+    {
+        request->send(503);
+        return;
+    }
+
     UiUploadState *state = uiUploadState(request);
     if (index == 0 && state != nullptr)
     {
@@ -216,9 +270,10 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
                               { cleanupUiUpload(request); });
         snprintf(state->temporaryPath, sizeof(state->temporaryPath), "/.upload-%p.tmp",
                  static_cast<void *>(state));
-        snprintf(state->backupPath, sizeof(state->backupPath), "/.upload-%p.bak",
-                 static_cast<void *>(state));
         snprintf(state->destinationPath, sizeof(state->destinationPath), "/%s", filename.c_str());
+        // The backup name records its destination for recoverUiUploads().
+        snprintf(state->backupPath, sizeof(state->backupPath), "%s%c",
+                 state->destinationPath, UPLOAD_BACKUP_SUFFIX);
         Serial.println("UploadStart: " + filename);
         request->_tempFile = SPIFFS.open(state->temporaryPath, "w");
         if (!request->_tempFile)
@@ -267,6 +322,11 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
         request->_tempFile.close();
         if (SPIFFS.exists(state->destinationPath))
         {
+            // A backup next to an existing destination is a stale leftover.
+            if (SPIFFS.exists(state->backupPath))
+            {
+                SPIFFS.remove(state->backupPath);
+            }
             if (!SPIFFS.rename(state->destinationPath, state->backupPath))
             {
                 failUiUpload(request, state, 500);
@@ -361,6 +421,13 @@ void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, 
         return;
     }
 
+    const int relay = static_cast<int>(locswitch.relay);
+    if (relay < domopool_Relay_names_filter || relay > domopool_Relay_names_all)
+    {
+        request->send(400);
+        return;
+    }
+
     switch (locswitch.state)
     {
     case domopool_Relay_states_start:
@@ -385,6 +452,13 @@ void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
         return;
     }
 
+    const int timing = static_cast<int>(pump.timing);
+    if (timing < domopool_Pump_timing_dynamic || timing > domopool_Pump_timing_full_day)
+    {
+        request->send(400);
+        return;
+    }
+
     sendNetworkPayloadCommandResponse(request, NetworkCommandType::PumpTime, pump.timing);
 }
 
@@ -398,6 +472,27 @@ void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
     sendNetworkPayloadCommandResponse(request, NetworkCommandType::MqttSet, mqtt);
 }
 
+// Current settings, used to fill the fields that a client omitted.
+static bool currentConfig(AsyncWebServerRequest *request, domopool_AnalogSensor *wp,
+                          domopool_Limits *limits)
+{
+    if (!takeConfigSnapshotMutex())
+    {
+        request->send(503);
+        return false;
+    }
+    if (wp != nullptr)
+    {
+        *wp = configSnapshot.sensors.wp;
+    }
+    if (limits != nullptr)
+    {
+        *limits = configSnapshot.limits;
+    }
+    xSemaphoreGive(configSnapshotMutex);
+    return true;
+}
+
 void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
     domopool_AnalogSensor sens = domopool_AnalogSensor_init_default;
@@ -405,6 +500,12 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
     {
         return;
     }
+    domopool_AnalogSensor current = domopool_AnalogSensor_init_default;
+    if (!currentConfig(request, &current, nullptr))
+    {
+        return;
+    }
+    keepOmittedWpFields(sens, current);
     if (!validWpSensorConfig(sens))
     {
         request->send(400);
@@ -430,6 +531,12 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
     {
         return;
     }
+    domopool_Limits current = domopool_Limits_init_default;
+    if (!currentConfig(request, nullptr, &current))
+    {
+        return;
+    }
+    keepOmittedLimits(limits, current);
     if (!validSafetyLimits(limits))
     {
         request->send(400);
@@ -956,10 +1063,21 @@ void startServer(domopool_Config &config)
 
 bool startNetwork(const char *ssid, const char *password, domopool_Config &config)
 {
-    if (!SPIFFS.begin(false))
+    // SPIFFS only holds the web UI. Losing it must not take down the API, MQTT
+    // or OTA, which are the remote ways to stop the pumps and to repair it.
+    uiStorageReady = SPIFFS.begin(false);
+    if (uiStorageReady)
     {
-        Serial.println("[FS] error on opening SPIFFS");
-        return false;
+        static bool uploadsRecovered = false;
+        if (!uploadsRecovered)
+        {
+            recoverUiUploads();
+            uploadsRecovered = true;
+        }
+    }
+    else
+    {
+        Serial.println("[FS] error on opening SPIFFS, web UI unavailable");
     }
     Serial.print(F("[WiFi] Connecting "));
     WiFi.begin(ssid, password);

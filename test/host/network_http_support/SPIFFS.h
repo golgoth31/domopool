@@ -73,9 +73,61 @@ private:
   size_t _position = 0;
 };
 
+using HostFiles = std::map<std::string, std::shared_ptr<std::vector<uint8_t>>>;
+
+class HostDirImpl : public fs::DirImpl {
+public:
+  explicit HostDirImpl(const HostFiles &files) : _files(files), _it(_files.end()) {}
+  fs::FileImplPtr openFile(fs::OpenMode, fs::AccessMode) override {
+    if (_it == _files.end()) return fs::FileImplPtr();
+    return std::make_shared<HostFileImpl>(_it->second, _it->first);
+  }
+  const char *fileName() override { return _it->first.c_str(); }
+  size_t fileSize() override { return _it->second->size(); }
+  bool isFile() const override { return true; }
+  bool isDirectory() const override { return false; }
+  bool next() override {
+    _it = _started ? std::next(_it) : _files.begin();
+    _started = true;
+    return _it != _files.end();
+  }
+  bool rewind() override {
+    _started = false;
+    return true;
+  }
+
+private:
+  HostFiles _files;
+  HostFiles::iterator _it;
+  bool _started = false;
+};
+
+// Only directory listing goes through the FS implementation layer.
+class HostFSImpl : public fs::FSImpl {
+public:
+  HostFiles files;
+  bool setConfig(const fs::FSConfig &) override { return true; }
+  bool begin() override { return true; }
+  void end() override {}
+  bool format() override { return false; }
+  bool info(fs::FSInfo &) override { return false; }
+  fs::FileImplPtr open(const char *, fs::OpenMode, fs::AccessMode) override {
+    return fs::FileImplPtr();
+  }
+  bool exists(const char *path) override { return files.count(path) != 0; }
+  fs::DirImplPtr openDir(const char *) override {
+    return std::make_shared<HostDirImpl>(files);
+  }
+  bool rename(const char *, const char *) override { return false; }
+  bool remove(const char *) override { return false; }
+  bool mkdir(const char *) override { return false; }
+  bool rmdir(const char *) override { return false; }
+  bool stat(const char *, fs::FSStat *) override { return false; }
+};
+
 class SPIFFSClass : public fs::FS {
 public:
-  SPIFFSClass() : fs::FS(fs::FSImplPtr()) {}
+  SPIFFSClass() : SPIFFSClass(std::make_shared<HostFSImpl>()) {}
   int beginCalls = 0;
   bool lastFormat = false;
   bool beginResult = true;
@@ -161,7 +213,15 @@ public:
   std::function<bool(const std::string &, const std::string &)> renameFilter;
 
 private:
+  explicit SPIFFSClass(std::shared_ptr<HostFSImpl> impl)
+      : fs::FS(impl), files(impl->files) {}
+
   File openFile(const char *path, const char *mode) {
+    if (std::strcmp(path, "/") == 0) {
+      return File(std::make_shared<HostFileImpl>(
+                      std::make_shared<std::vector<uint8_t>>(), "/"),
+                  this);
+    }
     ++hostSpiiffsOpenCalls;
     lastOpenPath = path;
     lastOpenMode = mode;
@@ -179,7 +239,7 @@ private:
     return File(std::make_shared<HostFileImpl>(data, path));
   }
 
-  std::map<std::string, std::shared_ptr<std::vector<uint8_t>>> files;
+  HostFiles &files;
 };
 
 extern SPIFFSClass SPIFFS;

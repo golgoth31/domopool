@@ -46,6 +46,9 @@ private:
 
 class SerialStub {
 public:
+    void begin(unsigned long) {}
+    explicit operator bool() const { return true; }
+
     template <typename T>
     void print(const T &) {}
 

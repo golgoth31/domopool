@@ -19,12 +19,24 @@ public:
         operator bool() { return result; }
     };
 
+    DallasTemperature() = default;
+    template <typename Bus>
+    explicit DallasTemperature(Bus *) {}
+
+    // By default readings are consumed in call order. With readByAddress, they
+    // belong to deviceAddresses[] and an unknown address reads as disconnected.
+    bool readByAddress = false;
+    // When set, a conversion requested right after a failed read repairs it.
+    bool recoverOnRetry = false;
+    float recoveredReading = 0;
+    int requests = 0;
+    int begins = 0;
     float readings[3] = {DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C};
     int readIndex = 0;
     uint8_t deviceCount = 0;
     DeviceAddress deviceAddresses[3] = {};
 
-    void begin(uint8_t * = nullptr, uint8_t = 0) {}
+    void begin(uint8_t * = nullptr, uint8_t = 0) { ++begins; }
     uint8_t getDeviceCount() { return deviceCount; }
     bool getAddress(uint8_t *address, uint8_t index)
     {
@@ -37,10 +49,34 @@ public:
     }
     void setWaitForConversion(bool) {}
     void setResolution(uint8_t) {}
-    request_t requestTemperatures() { return {true, 0}; }
-
-    float getTempC(const uint8_t *, byte = 0)
+    request_t requestTemperatures()
     {
+        ++requests;
+        if (!readByAddress && readIndex > 0)
+        {
+            // A retry reads the same probe again.
+            --readIndex;
+            if (recoverOnRetry)
+            {
+                readings[readIndex] = recoveredReading;
+            }
+        }
+        return {true, 0};
+    }
+
+    float getTempC(const uint8_t *address, byte = 0)
+    {
+        if (readByAddress)
+        {
+            for (uint8_t i = 0; i < deviceCount; ++i)
+            {
+                if (memcmp(address, deviceAddresses[i], 8) == 0)
+                {
+                    return readings[i];
+                }
+            }
+            return DEVICE_DISCONNECTED_C;
+        }
         float reading = readings[readIndex];
         readIndex++;
         return reading;

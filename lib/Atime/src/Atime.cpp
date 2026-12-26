@@ -1,12 +1,28 @@
 #include "Atime.h"
 
+#include <atomic>
 #include <ctime>
+#include <esp_sntp.h>
 #include <sys/time.h>
 
 tm timedata;
 RtcDateTime rdt;
 static domopool_Config *rtcConfig = nullptr;
 static domopool_Config *ntpConfig = nullptr;
+
+// The system clock can also be set from the RTC, so a readable clock does not
+// prove that NTP answered. Only the SNTP client sets this flag, from its task.
+static std::atomic<bool> ntpSynced{false};
+
+static void onNtpSync(struct timeval *)
+{
+    ntpSynced.store(true);
+}
+
+static bool readNtpTime(tm *value)
+{
+    return ntpSynced.load() && getLocalTime(value);
+}
 
 RtcDS3231<TwoWire>
     RTC(Wire);
@@ -45,7 +61,7 @@ void setSytemTime(domopool_Config &config)
 {
     Serial.println(F("[Time] Get ntp time"));
 
-    if (getLocalTime(&timedata))
+    if (readNtpTime(&timedata))
     {
         tmElements_t tmElem;
         tmElem.Day = timedata.tm_mday;
@@ -81,7 +97,7 @@ void setSytemTime(domopool_Config &config)
 
 time_t getNTPTime()
 {
-    if (!getLocalTime(&timedata))
+    if (!readNtpTime(&timedata))
     {
         if (ntpConfig != nullptr)
         {
@@ -103,11 +119,15 @@ time_t getNTPTime()
     tmElem.Year = (timedata.tm_year + 1900) - 1970;
     return makeTime(tmElem);
 }
+
+// Boot fallback when NTP is unavailable. Never call it periodically: it would
+// overwrite the NTP-disciplined system clock with the drifting RTC.
 static void syncSystemUtcFromRtc(const RtcDateTime &value)
 {
-    // configTime() installs the configured timezone/DST rules. mktime()
-    // interprets the RTC's local calendar in that timezone and returns the
-    // corresponding UTC epoch; TimeLib continues to receive the local fields.
+    // configTime() only installs the configured UTC and DST offsets; the dates of
+    // the DST changes are the C library's defaults. mktime() interprets the RTC's
+    // local calendar with them and returns the corresponding UTC epoch; TimeLib
+    // continues to receive the local fields.
     struct tm local = {};
     local.tm_year = value.Year() - 1900;
     local.tm_mon = value.Month() - 1;
@@ -137,14 +157,23 @@ time_t getRTCTime()
             rtcConfig->states.rtc = false;
             rtcConfig->alarms.rtc = true;
         }
-        return 0;
+        return ntpSynced.load() ? getNTPTime() : 0;
+    }
+    // After a power loss with a dead battery the module answers, but with a reset
+    // date. It stays usable: the next NTP synchronisation writes it again.
+    if (!RTC.IsDateTimeValid())
+    {
+        if (rtcConfig != nullptr)
+        {
+            rtcConfig->alarms.rtc = true;
+        }
+        return ntpSynced.load() ? getNTPTime() : 0;
     }
     if (rtcConfig != nullptr)
     {
         rtcConfig->states.rtc = true;
         rtcConfig->alarms.rtc = false;
     }
-    syncSystemUtcFromRtc(rdt);
     tmElements_t tmElem;
     tmElem.Day = rdt.Day();
     tmElem.Hour = rdt.Hour();
@@ -189,6 +218,8 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
 {
     rtcConfig = &config;
     ntpConfig = &config;
+    ntpSynced.store(false);
+    sntp_set_time_sync_notification_cb(onNtpSync);
     configTime(
         config.network.ntp.timezone,
         config.network.ntp.day_light,
@@ -231,20 +262,27 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
         Serial.println(F("[Time] no rtc module"));
         Serial.print(F("[Time] RTC error: "));
         Serial.println(rtcError);
-        setSyncProvider(getNTPTime);
     }
     else
     {
         Serial.println(F("[Time] RTC found"));
-        setSyncProvider(getRTCTime);
     }
     // setSyncInterval(3600);
+    // Use NTP first: setSyncProvider() calls the provider immediately, so the RTC
+    // must already have been corrected when it is installed below.
     setSytemTime(config);
+    bool rtcTimeValid = true;
     if (!config.states.ntp && config.states.rtc)
     {
         const time_t rtcLocalTime = getRTCTime();
-        if (rtcLocalTime != 0)
+        rtcTimeValid = rtcLocalTime != 0;
+        if (rtcTimeValid)
         {
+            // SNTP may have answered in the meantime; its clock wins.
+            if (!ntpSynced.load())
+            {
+                syncSystemUtcFromRtc(rdt);
+            }
             setTime(rtcLocalTime);
         }
     }
@@ -253,6 +291,6 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
     // separately and evaluate the final state only after every init operation.
     captureRtcError();
     config.states.rtc = (rtcError == 0);
-    config.alarms.rtc = !config.states.rtc;
+    config.alarms.rtc = !config.states.rtc || !rtcTimeValid;
     setSyncProvider(config.states.rtc ? getRTCTime : getNTPTime);
 }

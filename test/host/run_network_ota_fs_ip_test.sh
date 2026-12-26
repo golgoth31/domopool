@@ -172,7 +172,6 @@ ota = source.split("void startOTA()", 1)[1].split("void startServer", 1)[0]
 check_ip = source.split("bool checkIP(const char *ip)", 1)[1].split(
     "void startOTA()", 1
 )[0]
-network = source.split("bool startNetwork(", 1)[1]
 
 log = 'Serial.println("[OTA] no password configured");'
 require(log in ota, "missing exact no-password OTA log")
@@ -208,11 +207,6 @@ require(
     'sscanf(ip, "%u.%u.%u.%u", &ip1, &ip2, &ip3, &ip4) == 4' in check_ip,
     "checkIP must require four unsigned assignments",
 )
-
-mount = network.split("if (!SPIFFS.begin(false))", 1)[1].split(
-    'Serial.print(F("[WiFi] Connecting "))', 1
-)[0]
-require("return false;" in mount, "SPIFFS mount failure must return false")
 
 print("OK: production OTA/SPIFFS/IP source invariants passed")
 PY

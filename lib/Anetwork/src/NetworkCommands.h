@@ -77,6 +77,18 @@ inline bool &terminalConsumed()
     return consumed;
 }
 
+// Accept commands again after a terminal command that could not be carried out.
+inline void releaseTerminal()
+{
+    terminalConsumed() = false;
+    SemaphoreHandle_t mutex = stateMutex();
+    if (mutex != nullptr && xSemaphoreTake(mutex, portMAX_DELAY) == pdPASS)
+    {
+        rebootPending() = false;
+        xSemaphoreGive(mutex);
+    }
+}
+
 inline bool enqueue(const NetworkCommandMessage &message)
 {
     SemaphoreHandle_t mutex = stateMutex();
@@ -243,7 +255,13 @@ inline void processNetworkCommands(domopool_Config &config)
             return;
         case NetworkCommandType::ResetConfig:
             NetworkCommandsDetail::terminalConsumed() = true;
-            resetConfig();
+            if (!resetConfig())
+            {
+                // Rebooting now would silently keep the old configuration. The
+                // storage alarm reports the failure; the client can retry.
+                NetworkCommandsDetail::releaseTerminal();
+                return;
+            }
             reboot();
             return;
         }

@@ -18,6 +18,8 @@ extern Preferences prefs;
 extern Preferences pumpPrefs;
 
 void initConfigData(domopool_Config &config);
+void pref2config(domopool_Config &config);
+bool startRelay(const int8_t relay, uint32_t duration);
 
 namespace {
 int failures = 0;
@@ -58,6 +60,7 @@ domopool_Config pumpConfig()
     config.metrics.saved_twater = 14;
     config.metrics.twater = 20;
     config.metrics.tamb = 20;
+    config.sensors.ph.enabled = true;
     config.limits.ch_temp_threshold_high = 15;
     return config;
 }
@@ -109,17 +112,200 @@ void testInvalidWaterFailsClosed()
     checkInvalidTemperature(DEVICE_DISCONNECTED_C, 20, "invalid twater");
 }
 
-void testInvalidAmbientFailsClosed()
+void testInvalidAmbientDoesNotStopFiltration()
 {
-    checkInvalidTemperature(20, DEVICE_DISCONNECTED_C, "invalid tamb");
+    for (float ambient : {static_cast<float>(DEVICE_DISCONNECTED_C), 200.0f,
+                          std::numeric_limits<float>::infinity()})
+    {
+        domopool_Config config = pumpConfig();
+        config.metrics.tamb = ambient;
+        resetRelays();
+        setFilterState(config, 12);
+        expect(relayStates[pumpFilterRelayPin] == LOW && relayStates[pumpChRelayPin] == LOW,
+               "losing the ambient probe does not stop filtration");
+    }
+}
+
+void testAmbientFrostRunsFilterWithoutWaterProbe()
+{
+    domopool_Config config = pumpConfig();
+    config.pump.automatic = true;
+    config.pump.force_filter = false;
+    config.metrics.saved_twater = 20;
+    config.metrics.twater = DEVICE_DISCONNECTED_C;
+    config.metrics.tamb = -5;
+    config.alarms.tamb_frost = true;
+    resetRelays();
+
+    setFilterState(config, 12);
+
+    expect(relayStates[pumpFilterRelayPin] == LOW,
+           "a valid frost alarm runs the filter although the water probe failed");
+    expect(relayStates[pumpChRelayPin] == HIGH,
+           "chlorine is never dosed without a water temperature");
+    expect(config.metrics.saved_twater == 20, "an invalid water temperature is never saved");
+}
+
+void testFrostAndHighTemperatureForceTheFilter()
+{
+    for (int alarm = 0; alarm < 4; ++alarm)
+    {
+        domopool_Config config = pumpConfig();
+        config.pump.automatic = true;
+        config.pump.force_filter = false;
+        config.pump.timing = domopool_Pump_timing_half_day;
+        config.metrics.hour = 2;
+        config.alarms.tw_frost = alarm == 1;
+        config.alarms.tamb_frost = alarm == 2;
+        config.alarms.tw_high = alarm == 3;
+        resetRelays();
+        setFilterState(config, 2);
+        expect(relayStates[pumpFilterRelayPin] == (alarm == 0 ? HIGH : LOW),
+               "each temperature alarm runs the filter outside its schedule");
+    }
+}
+
+void testChlorinatorNeedsWarmWaterInAutomaticMode()
+{
+    for (float saved : {14.0f, 15.0f})
+    {
+        domopool_Config config = pumpConfig();
+        config.pump.automatic = true;
+        config.pump.recover = true;
+        config.metrics.saved_twater = saved;
+        config.metrics.twater = saved;
+        resetRelays();
+        setFilterState(config, 12);
+        expect(relayStates[pumpFilterRelayPin] == LOW, "recover mode runs the filter");
+        expect(relayStates[pumpChRelayPin] == (saved < 15 ? HIGH : LOW),
+               "the chlorinator follows the filter only at or above the temperature threshold");
+    }
+}
+
+void checkPressureInterlock(bool high, bool low)
+{
+    domopool_Config config = pumpConfig();
+    config.sensors.wp.enabled = true;
+    config.alarms.wp_high = high;
+    config.alarms.wp_low = low;
+    resetRelays();
+    setFilterState(config, 12);
+    expect(relayStates[pumpFilterRelayPin] == HIGH && relayStates[pumpChRelayPin] == HIGH,
+           "a pressure trip refuses a forced start");
+
+    config.states.filter_on = true;
+    config.states.ch_on = true;
+    resetRelays(LOW);
+    setFilterState(config, 12);
+    expect(relayStates[pumpFilterRelayPin] == HIGH && relayStates[pumpChRelayPin] == HIGH,
+           "a pressure trip physically stops the running filter and chlorinator");
+}
+
+void testPressureTripsStopThePumps()
+{
+    checkPressureInterlock(true, false);
+    checkPressureInterlock(false, true);
+}
+
+void testScheduleResumesAfterTripIsReset()
+{
+    domopool_Config config = pumpConfig();
+    config.pump.automatic = true;
+    config.pump.timing = domopool_Pump_timing_full_day;
+    config.sensors.wp.enabled = true;
+    config.metrics.hour = 12;
+    config.states.filter_on = true;
+    config.alarms.wp_low = true;
+    resetRelays(LOW);
+    setFilterState(config, 12);
+    setFilterState(config, 12);
+    expect(relayStates[pumpFilterRelayPin] == HIGH, "the trip stops the scheduled filter");
+    config.alarms.wp_low = false;
+    setFilterState(config, 12);
+    expect(relayStates[pumpFilterRelayPin] == LOW,
+           "the schedule resumes in the same hour once the trip is reset");
+}
+
+void testPhNeverDosesWithoutFiltrationOrWhenDisabled()
+{
+    domopool_Config config = pumpConfig();
+    config.pump.force_ph = true;
+    config.metrics.ph = 9;
+    config.sensors.ph.threshold = 7;
+    phInject = false;
+    phOn = false;
+    resetRelays(LOW);
+    config.states.filter_on = false;
+    setPhState(config);
+    expect(relayStates[pumpPhRelayPin] == HIGH && !config.states.ph_on,
+           "pH is never dosed while the filter is off");
+
+    config.states.filter_on = true;
+    setPhState(config);
+    expect(relayStates[pumpPhRelayPin] == LOW && config.states.ph_on,
+           "pH is dosed while the filter runs");
+
+    config.sensors.ph.enabled = false;
+    setPhState(config);
+    expect(relayStates[pumpPhRelayPin] == HIGH && !config.states.ph_on && !phInject,
+           "disabling pH stops a running dosing pump");
+    phInject = false;
+    phOn = false;
+}
+
+void testInitializationLeavesEveryRelayOff()
+{
+    domopool_Config config{};
+    resetRelays(LOW);
+    pumpPrefs.clear();
+    pumpInit(config, 1, 2, 3);
+    lightInit(4);
+    for (int pin = 1; pin <= 4; ++pin)
+    {
+        expect(relayStates[pin] == HIGH, "boot de-energizes relay " + std::to_string(pin));
+    }
+}
+
+void testFailedStopWriteStillStopsAndIsRetried()
+{
+    prefs.clear();
+    domopool_Config config{};
+    startRelay(domopool_Relay_names_ch, 30);
+    pref2config(config);
+    expect(config.pump.force_filter && config.pump.force_ch && config.pump.force_duration == 30,
+           "fixture forces the filter and chlorinator");
+
+    prefs.failWrites = true;
+    stopRelay(domopool_Relay_names_filter);
+    pref2config(config);
+    expect(!config.pump.force_filter && !config.pump.force_ch && !config.pump.automatic,
+           "a stop is effective although NVS still says forced on");
+    expect(prefs.getBool("forceFilter", false), "fixture really left the stale value in NVS");
+
+    prefs.failWrites = false;
+    pref2config(config);
+    expect(!prefs.getBool("forceFilter", true) && !prefs.getBool("forceCH", true),
+           "the stop is written as soon as NVS works again");
+    prefs.clear();
+}
+
+void testStoppingChlorineKeepsTheFilterTimeLimit()
+{
+    prefs.clear();
+    domopool_Config config{};
+    startRelay(domopool_Relay_names_ch, 30);
+    stopRelay(domopool_Relay_names_ch);
+    pref2config(config);
+    expect(config.pump.force_filter && !config.pump.force_ch && config.pump.force_duration == 30,
+           "stopping only the chlorinator keeps the filter run limited");
+    prefs.clear();
 }
 
 void testNonFiniteAndOutOfRangeTemperaturesFailClosed()
 {
     checkInvalidTemperature(std::numeric_limits<float>::quiet_NaN(), 20, "NaN twater");
-    checkInvalidTemperature(20, std::numeric_limits<float>::infinity(), "infinite tamb");
     checkInvalidTemperature(-100, 20, "below-range twater");
-    checkInvalidTemperature(20, 200, "above-range tamb");
+    checkInvalidTemperature(200, 20, "above-range twater");
 }
 
 void testInvalidSavedTemperatureIsNormalizedBeforeConversion()
@@ -364,7 +550,16 @@ int main()
 {
     testPumpFullTimeSetsAllEntries();
     testInvalidWaterFailsClosed();
-    testInvalidAmbientFailsClosed();
+    testInvalidAmbientDoesNotStopFiltration();
+    testAmbientFrostRunsFilterWithoutWaterProbe();
+    testFrostAndHighTemperatureForceTheFilter();
+    testChlorinatorNeedsWarmWaterInAutomaticMode();
+    testPressureTripsStopThePumps();
+    testScheduleResumesAfterTripIsReset();
+    testPhNeverDosesWithoutFiltrationOrWhenDisabled();
+    testInitializationLeavesEveryRelayOff();
+    testFailedStopWriteStillStopsAndIsRetried();
+    testStoppingChlorineKeepsTheFilterTimeLimit();
     testNonFiniteAndOutOfRangeTemperaturesFailClosed();
     testInvalidSavedTemperatureIsNormalizedBeforeConversion();
     testValidTemperaturesKeepRequestedState();

@@ -4,6 +4,9 @@
 
 class ADS1115 {
 public:
+    ADS1115() = default;
+    explicit ADS1115(uint8_t) {}
+
     bool connected = true;
     bool ready = true;
     bool started = true;

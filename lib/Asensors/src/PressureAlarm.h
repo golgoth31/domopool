@@ -17,6 +17,8 @@ inline bool highPressure(int64_t wp, uint32_t maximum) {
     return wp >= static_cast<int64_t>(maximum);
 }
 
-inline bool clearLowPressure(bool filterOn, int64_t wp, uint32_t minimum) {
+// Low pressure is only meaningful while the filter pump runs. This restarts the
+// debounce counter; it must never clear an alarm that has already tripped.
+inline bool lowPressureNotSuspected(bool filterOn, int64_t wp, uint32_t minimum) {
     return !filterOn || wp > static_cast<int64_t>(minimum);
 }

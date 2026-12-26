@@ -87,21 +87,30 @@ void testSpiffsMount() {
   domopool_Config config = {};
 
   resetNetworkFixture(false);
+  setOtaPassword("secret");
   bool result = startNetwork("ssid", "password", config);
-  expect(!result, "SPIFFS mount failure must fail startNetwork");
+  expect(result, "SPIFFS mount failure must not fail startNetwork");
   expect(SPIFFS.beginCalls == 1, "startNetwork must attempt one SPIFFS mount");
   expect(!SPIFFS.lastFormat, "SPIFFS mount must not implicitly format");
-  expect(WiFi.beginCalls == 0,
-         "SPIFFS mount failure must return before WiFi setup");
-  expect(ArduinoOTA.beginCalls == 0,
-         "SPIFFS mount failure must return before OTA setup");
+  expect(WiFi.beginCalls == 1, "SPIFFS mount failure must keep WiFi available");
+  expect(ArduinoOTA.beginCalls == 1, "SPIFFS mount failure must keep OTA available");
 
   resetNetworkFixture(true);
+  SPIFFS.resetFiles();
+  SPIFFS.seedFile("/index.html~", "old");
+  SPIFFS.seedFile("/bundle.js", "new");
+  SPIFFS.seedFile("/bundle.js~", "old");
+  SPIFFS.seedFile("/.upload-1.tmp", "partial");
   result = startNetwork("ssid", "password", config);
   expect(result, "successful SPIFFS mount and WiFi connection must succeed");
   expect(SPIFFS.beginCalls == 1 && !SPIFFS.lastFormat,
          "successful mount must also disable implicit formatting");
   expect(WiFi.beginCalls == 1, "successful mount must continue to WiFi");
+  expect(SPIFFS.fileContents("/index.html") == "old",
+         "a destination lost between both renames must be restored");
+  expect(SPIFFS.fileContents("/bundle.js") == "new",
+         "a completed upload must win over its backup");
+  expect(SPIFFS.fileCount() == 2, "interrupted uploads must leave nothing behind");
   expect(ArduinoOTA.beginCalls == 0,
          "network start without a password must not begin OTA");
 }

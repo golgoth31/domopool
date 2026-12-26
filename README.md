@@ -91,18 +91,31 @@ Other table exemples:
 Verification requires PlatformIO 6.2.0, Bash, Python 3, and a C++17 compiler. Build the ESP32 target first so PlatformIO generates the `.pio` dependencies used by the runtime host runners, then run the host tests:
 
 ```sh
-cp src/config.h.sample src/config.h
+# Only creates the file: an existing src/config.h holds your real credentials.
+[ -f src/config.h ] || cp src/config.h.sample src/config.h
 pio run -e esp32dev
 scripts/run_host_tests.sh
 ```
 
-### Residual hardware and design limits
+### Known limits
 
-These checks do not close the following residual items. They require physical hardware testing or hardware-design review and are not software-fixed:
+- The checks above run on a host. ADS1115/DS18B20/DS3231 failures have not been tested on hardware.
+- pH and chlorine acquisition is not implemented: `metrics.ph` and `metrics.ch` are never measured, and the `filter`, `ch` and `ph` alarms are never raised.
 
-- Physical ADS1115/DS18B20 failure injection requires testing on hardware.
-- pH/CH acquisition and the `filter`/`ch`/`ph` alarms without a sensor driver require hardware validation.
-- The KiCad netlist ADS1015/MAX31820 versus ADS1115 inconsistency requires hardware-design review.
+## Safety behaviour
+
+- A high or low pressure trip stops the pumps and stays latched until `POST /api/v1/alarms/reset` or a reboot. Fix the cause first: the pump restarts if it is still requested.
+- `wp_broken` keeps the pumps off while the pressure sensor cannot be read or, with the filter off and `auto_cal` enabled, reads below its idle voltage. It clears when the sensor works again. Only an explicit request disables pressure protection.
+- Losing the water temperature probe stops filtration, except when the ambient probe reports frost. Losing the ambient probe only disables ambient frost detection. Failed probes are read again about every 30 seconds.
+- The MQTT topic `domopool/alarms` also reports `twaterFault`, `tambFault` and `storage` (a settings write failed since the last boot).
+
+## API changes
+
+- All `POST` routes and `/api/v1/config` require HTTP Basic authentication (user `domopool`, password `otaPassword`).
+- The wildcard CORS headers are no longer sent. A web UI must be served by the controller itself (`/ui/`) or through a proxy.
+- `wp/set` and `limits/set` keep the current value of omitted `v_accuracy`, `adc_pin`, `threshold`, `threshold_accuracy`, `vmin`/`vmax` (both omitted) and `wp_0_derive`. Proto3 does not distinguish an omitted field from zero.
+- `relay` accepts `filter`, `ch`, `ph` and `all`; `pump/time` accepts `dynamic`, `half_day` and `full_day`. Other values return 400.
+- `200` means that a command was queued. It is applied by the main loop.
 
 ## ToDo
 

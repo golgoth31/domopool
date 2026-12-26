@@ -2,7 +2,9 @@
 #include "DeviceAddress.h"
 #include "PressureAlarm.h"
 #include "ConfigValidation.h"
+#include "MonotonicTime.h"
 #include "TemperatureSafety.h"
+#include <TimeLib.h>
 #include <Wire.h>
 
 Preferences sensPrefs;
@@ -16,6 +18,12 @@ const char *twin = "twin";
 const char *tamb = "tamb";
 uint8_t blankFilterStart = 0;
 uint8_t blankMaxNumber = 1;
+
+// Residual pressure decays after the pump stops: do not calibrate on it.
+constexpr uint32_t WP_SETTLE_MS = 30000;
+static bool filterSeenOn = false;
+static uint32_t filterLastOnMs = 0;
+static bool registrationPending = false;
 
 static void sensorPrefKey(char *key, size_t len, const char *temp, uint8_t index)
 {
@@ -287,16 +295,28 @@ void resetSensorsTempAddr(domopool_Config &config)
     config.sensors.twout.init = false;
     config.sensors.twin.init = false;
     config.sensors.tamb.init = false;
+    registrationPending = true;
 }
 
-void initializeDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
+bool sensorRegistrationPending()
+{
+    return registrationPending;
+}
+
+static void scanAndRegister(domopool_Config &config, DallasTemperature &tempSensors)
 {
     tempSensors.begin();
-    sensPrefs.begin("sensors");
 
     Serial.println(F("[Sens] Registering addresses..."));
 
     registerDevices(config, tempSensors);
+    registrationPending = false;
+}
+
+void initializeDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
+{
+    sensPrefs.begin("sensors");
+    scanAndRegister(config, tempSensors);
     showAddressFromPref();
     tempSensors.setWaitForConversion(config.sensors.wait_for_conversion);
     tempSensors.setResolution(config.sensors.temp_resolution);
@@ -340,8 +360,12 @@ void initializeADS115(domopool_Config &config, ADS1115 &ads, int sda, int scl)
     };
 }
 
-// When wp is to far from 0 (when filter pump is stopped), recalibrate threshold
-// do not calibrate if threshold is above limits around wp vmin
+// Called when wp is too far from 0 while the filter pump is stopped.
+// The measured voltage becomes the new threshold only if it is within
+// vmin +/- threshold_accuracy percent. Below that window the sensor is faulty
+// (unplugged or shorted): wp_broken is set, which keeps the pumps off. Above it
+// the circuit is still under pressure: the current threshold is kept.
+// Pressure protection is never disabled from here; only the user can do that.
 uint32_t autoWPThreshold(domopool_Config &config)
 {
     const uint32_t accuracy = clampPressureAccuracy(config.sensors.wp.threshold_accuracy);
@@ -353,18 +377,16 @@ uint32_t autoWPThreshold(domopool_Config &config)
                                ? MAX_SCALED_WP_VOLT
                                : static_cast<uint32_t>(upper);
 
-    // Check if we are really far from 0.5V. UINT32_MAX remains invalid and
-    // must never become a calibration threshold.
+    // UINT32_MAX remains invalid and must never become a calibration threshold.
     if (config.metrics.wp_volt != INVALID_WP_VOLT && l_min <= l_max &&
         l_min <= config.metrics.wp_volt && config.metrics.wp_volt <= l_max)
     {
         config.alarms.wp_broken = false;
         config.sensors.wp.threshold = config.metrics.wp_volt;
     }
-    else
+    else if (config.metrics.wp_volt == INVALID_WP_VOLT || config.metrics.wp_volt < l_min)
     {
         config.alarms.wp_broken = true;
-        disableWP();
     }
 
     return config.metrics.wp;
@@ -402,9 +424,26 @@ void getWPAnalog(domopool_Config &config, ADS1115 &ads)
     }
 }
 
+// wp_high and wp_low are latched: stopping the pump removes the condition that
+// tripped them, so clearing them automatically would restart the pump in a loop.
+// They stay set until the alarms are reset (or a reboot).
 void getWP(domopool_Config &config, ADS1115 &ads)
 {
     getWPAnalog(config, ads);
+
+    if (config.states.filter_on)
+    {
+        filterSeenOn = true;
+        filterLastOnMs = millis();
+    }
+
+    // Without protection the alarms are informative only. Do not latch them, or
+    // enabling the protection later would block the pump on an old event.
+    if (!config.sensors.wp.enabled)
+    {
+        config.alarms.wp_high = false;
+        config.alarms.wp_low = false;
+    }
 
     if (config.alarms.ads1115.not_ready ||
         config.alarms.ads1115.not_connected ||
@@ -412,9 +451,10 @@ void getWP(domopool_Config &config, ADS1115 &ads)
         config.metrics.wp_volt == INVALID_WP_VOLT)
     {
         config.alarms.wp_broken = true;
-        config.alarms.wp_high = false;
-        config.alarms.wp_low = false;
-        config.alarms.wp_value = 0;
+        if (!config.alarms.wp_high && !config.alarms.wp_low)
+        {
+            config.alarms.wp_value = 0;
+        }
         config.metrics.wp = 0;
         config.metrics.wp_volt = INVALID_WP_VOLT;
         return;
@@ -428,22 +468,23 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 
     // autocalibrate if we have derived from 0 Bar
     const int64_t derive = static_cast<int64_t>(config.limits.wp_0_derive);
-    if (!config.states.filter_on && config.sensors.wp.auto_cal &&
+    const bool settled = !filterSeenOn ||
+                         elapsedMilliseconds(millis(), filterLastOnMs) >= WP_SETTLE_MS;
+    if (!config.states.filter_on && settled && config.sensors.wp.auto_cal &&
         (wp >= derive || wp <= -derive))
     {
         autoWPThreshold(config);
     }
 
     // Check if we have a high water pressure value
-    config.alarms.wp_high = highPressure(wp, config.limits.wp_max);
-    if (config.alarms.wp_high)
+    if (highPressure(wp, config.limits.wp_max))
     {
+        config.alarms.wp_high = true;
         config.alarms.wp_value = config.metrics.wp;
     }
 
-    if (clearLowPressure(config.states.filter_on, wp, config.limits.wp_min))
+    if (lowPressureNotSuspected(config.states.filter_on, wp, config.limits.wp_min))
     {
-        config.alarms.wp_low = false;
         blankFilterStart = 0;
     }
     else
@@ -465,23 +506,41 @@ void getWP(domopool_Config &config, ADS1115 &ads)
     // }
 }
 
+// Read one probe, with one more conversion if the first result is unusable, so a
+// single bad bus transaction does not stop filtration.
+static float readProbe(DallasTemperature &tempSensors, const char *name)
+{
+    uint8_t address[8];
+    char key[12];
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        sensorPrefKey(key, sizeof(key), name, i);
+        address[i] = sensPrefs.getUChar(key, 0);
+    }
+    float value = tempSensors.getTempC(address);
+    if (isInvalidTemp(value))
+    {
+        tempSensors.requestTemperatures();
+        value = tempSensors.getTempC(address);
+    }
+    return value;
+}
+
 void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
 {
+    if (registrationPending)
+    {
+        scanAndRegister(config, tempSensors);
+        tempSensors.setResolution(config.sensors.temp_resolution);
+    }
+
     bool waterOk = false;
     bool tambOk = false;
 
     if (!config.tests.enabled)
     {
         tempSensors.requestTemperatures();
-        uint8_t tempAddr[8];
-        char key[12];
-
-        for (uint8_t i = 0; i < 8; i++)
-        {
-            sensorPrefKey(key, sizeof(key), twout, i);
-            tempAddr[i] = sensPrefs.getUChar(key, 0);
-        }
-        float twout_val = tempSensors.getTempC(tempAddr);
+        float twout_val = readProbe(tempSensors, twout);
         Serial.print(F("[Sens] twout temp: "));
         if (isInvalidTemp(twout_val))
         {
@@ -497,12 +556,7 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
 
         if (config.sensors.twin.enabled)
         {
-            for (uint8_t i = 0; i < 8; i++)
-            {
-                sensorPrefKey(key, sizeof(key), twin, i);
-                tempAddr[i] = sensPrefs.getUChar(key, 0);
-            }
-            float twin_val = tempSensors.getTempC(tempAddr);
+            float twin_val = readProbe(tempSensors, twin);
             Serial.print(F("[Sens] twin temp: "));
             if (isInvalidTemp(twin_val))
             {
@@ -529,12 +583,7 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
             config.metrics.twater = roundVal(tempMoy, config.sensors.precision_factor);
         }
 
-        for (uint8_t i = 0; i < 8; i++)
-        {
-            sensorPrefKey(key, sizeof(key), tamb, i);
-            tempAddr[i] = sensPrefs.getUChar(key, 0);
-        }
-        float tamb_val = tempSensors.getTempC(tempAddr);
+        float tamb_val = readProbe(tempSensors, tamb);
         Serial.print(F("[Sens] tamb temp: "));
         tambOk = !isInvalidTemp(tamb_val);
         if (!tambOk)

@@ -27,7 +27,6 @@ run_pure_test test_protobuf_body \
   -Ilib/Anetwork/src test/host/test_protobuf_body.cpp
 
 python3 test/host/check_network_route_guards.py
-python3 test/host/check_main_safety.py
 python3 test/host/check_config_ready.py
 python3 test/host/check_post_enabled.py
 

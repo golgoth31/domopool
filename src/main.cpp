@@ -13,6 +13,7 @@
 #include <Asensors.h>
 #include <Atime.h>
 #include <Adisplay.h>
+#include <TemperatureSafety.h>
 #include "config.h"
 
 #define ONE_WIRE_BUS 25
@@ -35,7 +36,7 @@
 // #define DTOUCH_IRQ 2
 
 // configure timed actions
-unsigned long lastReadingTime = 0; // 2 seconds per reading
+unsigned long lastReadingTime = 0; // millis() of the last sensor read (one read every 2 seconds)
 int count_time_10s = 0;   // used to trigger action every 10 seconds (5*2s)
 int count_time_30s = 0;   // used to trigger action every 30 seconds (3*10s)
 int count_time_10min = 0; // used to trigger action every 10 minutes (60*10s)
@@ -161,6 +162,10 @@ void loop(void)
         setLightState(config);
 
         getWP(config, ads);
+        if (sensorRegistrationPending())
+        {
+            getDS18B20(config, tempSensors);
+        }
 
         if (!config.states.startup)
         {
@@ -170,10 +175,7 @@ void loop(void)
             displayServices(config);
 
             setFilterState(config, hour());
-            if (config.sensors.ph.enabled)
-            {
-                setPhState(config);
-            }
+            setPhState(config);
             displayRelay(config);
         }
         else
@@ -221,7 +223,9 @@ void loop(void)
     if (count_time_30s == 3)
     {
         Serial.println(F("*** 30s ***"));
-        if (config.pump.force_filter)
+        // Also retry quickly while a probe is failing, instead of every 10 minutes.
+        if (config.pump.force_filter || isInvalidTemp(config.metrics.twater) ||
+            isInvalidTemp(config.metrics.tamb))
         {
             getDS18B20(config, tempSensors);
         }

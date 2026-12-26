@@ -125,7 +125,8 @@ void testDirtyTerminalFirstReboot()
 
     processNetworkCommands(config);
 
-    expect(prefs.getBool("reboot", false), "terminal-first Reboot persists its request");
+    processNetworkCommands(config);
+    expect(config.alarms.reboot, "terminal-first Reboot reaches the main loop");
     expectAcknowledgedValues(config, "pre-existing dirty/terminal-first Reboot");
 }
 
@@ -151,8 +152,29 @@ void testSetterBeforeReboot()
 
     processNetworkCommands(config);
 
-    expect(prefs.getBool("reboot", false), "Reboot persists its terminal request");
+    processNetworkCommands(config);
+    expect(config.alarms.reboot, "Reboot reaches the main loop");
     expectAcknowledgedValues(config, "setter/Reboot batch");
+}
+
+void testTerminalCommandsWithFailingStorage()
+{
+    domopool_Config config = loadedConfig();
+    prefs.failWrites = true;
+    expect(enqueueNetworkCommand(NetworkCommandType::ResetConfig, 0, 0),
+           "ResetConfig enters the real queue");
+    processNetworkCommands(config);
+    processNetworkCommands(config);
+    expect(!config.alarms.reboot, "a reset that was not recorded does not reboot");
+    expect(enqueueNetworkCommand(NetworkCommandType::RelayStop, 0, 0),
+           "commands are accepted again after a failed reset");
+    processNetworkCommands(config);
+
+    expect(enqueueNetworkCommand(NetworkCommandType::Reboot, 0, 0), "Reboot is accepted");
+    processNetworkCommands(config);
+    processNetworkCommands(config);
+    expect(config.alarms.reboot, "a reboot does not depend on a working NVS");
+    prefs.failWrites = false;
 }
 
 void testNvsValidation()
@@ -242,13 +264,20 @@ void testSetterValidation()
     expect(config.sensors.wp.v_accuracy == 1000000,
            "setWP clamps an out-of-range v_accuracy to the supported default");
 
+    analog.adc_pin = 7;
+    setWP(analog);
+    pref2config(config);
+    expect(config.sensors.wp.adc_pin == 3, "setWP replaces an ADC channel that does not exist");
+
     domopool_Limits limits = validLimits();
     limits.tamb_min = std::numeric_limits<float>::quiet_NaN();
     limits.ch_temp_threshold_high = std::numeric_limits<float>::infinity();
     limits.ph_min = 9;
     limits.ph_max = 7;
+    limits.wp_0_derive = 0;
     setLimits(limits);
     pref2config(config);
+    expect(config.limits.wp_0_derive == 10000, "setLimits replaces a zero wp_0_derive");
     expect(config.limits.tamb_min == 0.0f &&
                config.limits.ch_temp_threshold_high == 15.0f &&
                config.limits.ch_temp_threshold_low == 14.0f &&
@@ -285,6 +314,10 @@ int main(int argc, char **argv)
     else if (mode == "--dirty-reboot")
     {
         testDirtyTerminalFirstReboot();
+    }
+    else if (mode == "--failing-storage")
+    {
+        testTerminalCommandsWithFailingStorage();
     }
     else if (mode == "--validation")
     {

@@ -59,7 +59,11 @@ void unsetRelayAuto() { ++hostUnsetRelayAutoCalls; }
 void startMqtt() { ++hostStartMqttCalls; }
 void stopMqtt() { ++hostStopMqttCalls; }
 void setMqtt(String) { ++hostSetMqttCalls; }
-void resetConfig() { ++hostResetConfigCalls; }
+bool hostResetConfigResult = true;
+bool resetConfig() {
+  ++hostResetConfigCalls;
+  return hostResetConfigResult;
+}
 void reboot() { ++hostRebootCalls; }
 void setWP(domopool_AnalogSensor &) { ++hostSetWPCalls; }
 void enableWP() { ++hostEnableWPCalls; }

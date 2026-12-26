@@ -17,6 +17,7 @@
 #include "Aconfig.h"
 #include "Asensors.h"
 #include "NetworkCommands.h"
+#include <SafetyConfigValidation.h>
 
 WiFiClassStub WiFi;
 ArduinoOTAStub ArduinoOTA;
@@ -135,10 +136,11 @@ void setMqtt(String server)
   sideEffects.push_back("mqttSet:" + hostLastMqttServer);
 }
 
-void resetConfig()
+bool resetConfig()
 {
   ++hostResetConfigCalls;
   sideEffects.push_back("resetConfig");
+  return true;
 }
 
 void reboot()
@@ -387,12 +389,52 @@ int runValidationTest()
                400, "reversed protobuf water-temperature limits were not rejected");
 
   analog = validAnalog();
+  analog.adc_pin = 4;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               400, "nonexistent ADC channel was not rejected");
+  limits = validLimits();
+  limits.wp_0_derive = 0;
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               400, "zero wp_0_derive without a current value was not rejected");
+
+  for (int relay : {4, 5, 256, -1})
+  {
+    expectStatus(post("/api/v1/relay",
+                      relayBody(domopool_Relay_states_start,
+                                static_cast<domopool_Relay_names>(relay), 1)),
+                 400, "unsupported relay was not rejected");
+  }
+  for (int timing : {0, 4, 257})
+  {
+    domopool_Pump pump = domopool_Pump_init_default;
+    pump.timing = static_cast<domopool_Pump_timing>(timing);
+    expectStatus(post("/api/v1/pump/time", encodeProto(pump, domopool_Pump_fields)),
+                 400, "unsupported pump timing was not rejected");
+  }
+
+  // Fields omitted by the client keep their current value.
+  config.sensors.wp = validAnalog();
+  config.sensors.wp.adc_pin = 3;
+  config.limits = validLimits();
+  handleNetwork(config);
+  domopool_AnalogSensor omitted = domopool_AnalogSensor_init_default;
+  omitted.auto_cal = true;
+  keepOmittedWpFields(omitted, config.sensors.wp);
+  require(omitted.adc_pin == 3 && omitted.v_accuracy == 1000000 && omitted.vmin == 500000 &&
+              omitted.vmax == 4500000 && omitted.threshold == 123456 &&
+              omitted.threshold_accuracy == 8,
+          "omitted pressure sensor fields did not keep their current values");
+
+  analog = validAnalog();
+  analog.v_accuracy = 0;
+  analog.adc_pin = 0;
   analog.threshold = 2000000000UL;
   expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
                200, "supported 2,000,000,000 protobuf threshold was rejected");
   limits = validLimits();
   limits.wp_min = 2500000000UL;
   limits.wp_max = 3000000000UL;
+  limits.wp_0_derive = 0;
   expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
                200, "ordered protobuf limits above INT32_MAX were rejected");
   handleNetwork(config);

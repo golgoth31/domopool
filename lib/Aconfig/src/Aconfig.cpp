@@ -1,12 +1,111 @@
 #include "Aconfig.h"
 #include "ConfigValidation.h"
 #include "SafetyConfigValidation.h"
+#include "TemperatureSafety.h"
+#include <string.h>
 
 const char *networkFile = "/network.jsn";
 Preferences prefs;
 String defaultNtpServer = "fr.pool.ntp.org";
 String defaultMQTTServer = "192.168.10.201";
 static bool prefsDirty = true;
+static bool rebootRequested = false;
+// Sticky until reboot, published as the "storage" alarm.
+static bool storageFault = false;
+
+namespace
+{
+// Every write goes through this wrapper so that a failed NVS write is reported.
+// Preferences::put*() return the number of bytes written, 0 on failure.
+class CheckedStore
+{
+public:
+    bool putBool(const char *key, bool value) { return check(prefs.putBool(key, value), key); }
+    bool putShort(const char *key, int16_t value) { return check(prefs.putShort(key, value), key); }
+    bool putInt(const char *key, int32_t value) { return check(prefs.putInt(key, value), key); }
+    bool putUInt(const char *key, uint32_t value) { return check(prefs.putUInt(key, value), key); }
+    bool putFloat(const char *key, float value) { return check(prefs.putFloat(key, value), key); }
+    bool putDouble(const char *key, double value) { return check(prefs.putDouble(key, value), key); }
+    bool putString(const char *key, String value)
+    {
+        const size_t written = prefs.putString(key, value);
+        // An empty string legitimately reports zero bytes.
+        return strlen(value.c_str()) == 0 || check(written, key);
+    }
+
+private:
+    static bool check(size_t written, const char *key)
+    {
+        if (written != 0)
+        {
+            return true;
+        }
+        storageFault = true;
+        Serial.print(F("[Conf] write failed: "));
+        Serial.println(key);
+        return false;
+    }
+};
+CheckedStore store;
+
+// Forced relays whose stop could not be written to NVS. A reload would read the
+// old "forced on" value back, so the stop is applied in memory and retried.
+constexpr uint8_t STOP_FILTER = 1;
+constexpr uint8_t STOP_CH = 2;
+constexpr uint8_t STOP_PH = 4;
+constexpr uint8_t STOP_ALL = STOP_FILTER | STOP_CH | STOP_PH;
+uint8_t unpersistedStop = 0;
+
+bool persistStop(uint8_t mask)
+{
+    bool ok = store.putBool("auto", false);
+    if (mask & STOP_FILTER)
+    {
+        ok = store.putBool("forceFilter", false) && ok;
+        ok = store.putShort("forceDuration", 0) && ok;
+    }
+    if (mask & STOP_CH)
+    {
+        ok = store.putBool("forceCH", false) && ok;
+    }
+    if (mask & STOP_PH)
+    {
+        ok = store.putBool("forcePH", false) && ok;
+    }
+    return ok;
+}
+
+void retryUnpersistedStop()
+{
+    if (unpersistedStop != 0 && persistStop(unpersistedStop))
+    {
+        unpersistedStop = 0;
+    }
+}
+
+void applyUnpersistedStop(domopool_Config &config)
+{
+    if (unpersistedStop == 0)
+    {
+        return;
+    }
+    config.pump.automatic = false;
+    config.states.automatic = false;
+    if (unpersistedStop & STOP_FILTER)
+    {
+        config.pump.force_filter = false;
+        config.pump.force_duration = 0;
+    }
+    if (unpersistedStop & STOP_CH)
+    {
+        config.pump.force_ch = false;
+    }
+    if (unpersistedStop & STOP_PH)
+    {
+        config.pump.force_ph = false;
+    }
+}
+} // namespace
 
 void markConfigDirty()
 {
@@ -45,6 +144,7 @@ void setConfigPumpTime(domopool_Config &config)
 
 void pref2config(domopool_Config &config)
 {
+    retryUnpersistedStop();
     prefsDirty = false;
     setConfigPumpTime(config);
 
@@ -108,8 +208,8 @@ void pref2config(domopool_Config &config)
     config.sensors.wp.vmin = prefs.getUInt("wp_vmin", 500000);
     config.sensors.wp.vmax = prefs.getUInt("wp_vmax", 4500000);
     config.sensors.wp.v_accuracy = prefs.getUInt("v_accuracy", DEFAULT_V_ACCURACY);
+    config.sensors.wp.adc_pin = prefs.getShort("wp_adc_pin", DEFAULT_WP_ADC_PIN);
     normalizeWpSensorConfig(config.sensors.wp);
-    config.sensors.wp.adc_pin = prefs.getShort("wp_adc_pin", 3);
     config.sensors.wp.precision_factor = nonzeroFactor(prefs.getShort("wp_prec_fact", 100), 100);
     config.sensors.wp.auto_cal = prefs.getBool("wp_auto_cal", true);
 
@@ -146,14 +246,18 @@ void pref2config(domopool_Config &config)
     config.limits.ch_temp_threshold_low = prefs.getFloat("ch_t_low", 14);
     config.limits.ch_wait_before_allow = prefs.getShort("ch_wait_allow", 24);
     config.limits.ch_wait_before_deny = prefs.getShort("ch_wait_deny", 24);
-    config.limits.wp_0_derive = prefs.getUInt("wp_0_derive", 10000);
+    config.limits.wp_0_derive = prefs.getUInt("wp_0_derive", DEFAULT_WP_0_DERIVE);
     config.limits.tw_min = prefs.getFloat("tw_min", 2);
     config.limits.tw_max = prefs.getFloat("tw_max", 30);
     config.limits.tamb_min = prefs.getFloat("tamb_min", 0);
 
     normalizeSafetyLimits(config.limits);
 
-    config.alarms.reboot = prefs.getBool("reboot", false);
+    // Kept in memory only: the request must survive a failed write, and a stored
+    // flag that cannot be cleared would restart the board forever.
+    config.alarms.reboot = rebootRequested;
+
+    applyUnpersistedStop(config);
 }
 
 bool initConfig()
@@ -196,12 +300,12 @@ void loadDefaultConfig(domopool_Config &config)
         prefs.clear();
         Serial.print("[Conf] free entries: ");
         Serial.println(prefs.freeEntries());
-        prefs.putBool("init", true);
+        store.putBool("init", true);
 
-        prefs.putDouble("ack_tone", 4000);
-        prefs.putString("ntp_server", defaultNtpServer);
-        prefs.putString("mqtt_server", defaultMQTTServer);
-        prefs.putFloat("ph_threshold", 7.4);
+        store.putDouble("ack_tone", 4000);
+        store.putString("ntp_server", defaultNtpServer);
+        store.putString("mqtt_server", defaultMQTTServer);
+        store.putFloat("ph_threshold", 7.4);
     }
     pref2config(config);
     config.states.startup = true;
@@ -235,72 +339,72 @@ void config2pref(domopool_Config &config)
     }
     normalizeWpSensorConfig(config.sensors.wp);
     normalizeSafetyLimits(config.limits);
-    prefs.putBool("dhcp", config.network.dhcp);
-    prefs.putBool("allowPost", config.network.allow_post);
-    prefs.putBool("twin_enabled", config.sensors.twin.enabled);
-    prefs.putBool("waitConvertion", config.sensors.wait_for_conversion);
-    prefs.putShort("tempResolution", config.sensors.temp_resolution);
-    prefs.putShort("precisonFact", config.sensors.precision_factor);
-    prefs.putBool("ph_enabled", config.sensors.ph.enabled);
-    prefs.putFloat("ph_threshold", config.sensors.ph.threshold);
-    prefs.putShort("ph_t_accuracy", config.sensors.ph.threshold_accuracy);
-    prefs.putFloat("ph_vmin", config.sensors.ph.vmin);
-    prefs.putFloat("ph_vmax", config.sensors.ph.vmax);
-    prefs.putShort("ph_adc_pin", config.sensors.ph.adc_pin);
-    prefs.putShort("ph_prec_fact", config.sensors.ph.precision_factor);
-    prefs.putBool("ph_auto_cal", config.sensors.ph.auto_cal);
-    prefs.putBool("ch_enabled", config.sensors.ch.enabled);
-    prefs.putFloat("ch_threshold", config.sensors.ch.threshold);
-    prefs.putShort("ch_t_accuracy", config.sensors.ch.threshold_accuracy);
-    prefs.putFloat("ch_vmin", config.sensors.ch.vmin);
-    prefs.putFloat("ch_vmax", config.sensors.ch.vmax);
-    prefs.putShort("ch_adc_pin", config.sensors.ch.adc_pin);
-    prefs.putShort("ch_prec_fact", config.sensors.ch.precision_factor);
-    prefs.putBool("ch_auto_cal", config.sensors.ch.auto_cal);
-    prefs.putBool("wp_enabled", config.sensors.wp.enabled);
-    prefs.putUInt("wp_threshold", config.sensors.wp.threshold);
-    prefs.putShort("wp_t_accuracy", config.sensors.wp.threshold_accuracy);
-    prefs.putUInt("wp_vmin", config.sensors.wp.vmin);
-    prefs.putUInt("wp_vmax", config.sensors.wp.vmax);
-    prefs.putUInt("v_accuracy", config.sensors.wp.v_accuracy);
-    prefs.putShort("wp_adc_pin", config.sensors.wp.adc_pin);
-    prefs.putShort("wp_prec_fact", config.sensors.wp.precision_factor);
-    prefs.putBool("wp_auto_cal", config.sensors.wp.auto_cal);
-    prefs.putShort("BacklightTime", config.global.lcd_backlight_duration);
-    prefs.putDouble("ack_tone", config.global.ack_tone);
-    prefs.putInt("ackDuration", config.global.ack_duration);
-    prefs.putInt("wdtDuration", config.global.wdt_duration);
-    prefs.putBool("serialOut", config.global.serial_out);
-    prefs.putBool("displayStartup", config.global.display_startup);
-    prefs.putShort("dayLight", config.network.ntp.day_light);
-    prefs.putShort("timeZone", config.network.ntp.timezone);
-    prefs.putString("ntp_server", config.network.ntp.server);
-    prefs.putBool("forceFilter", config.pump.force_filter);
-    prefs.putBool("forcePH", config.pump.force_ph);
-    prefs.putBool("forceCH", config.pump.force_ch);
-    prefs.putBool("forceLight", config.global.force_light);
-    prefs.putBool("forceCheck", config.pump.force_check);
-    prefs.putShort("forceDuration", config.pump.force_duration);
-    prefs.putUInt("forceStartTime", config.pump.force_start_time);
-    prefs.putString("mqtt_server", config.network.mqtt.server);
-    prefs.putBool("mqtt_enabled", config.network.mqtt.enabled);
-    prefs.putFloat("ch_min", config.limits.ch_min);
-    prefs.putFloat("ch_max", config.limits.ch_max);
-    prefs.putFloat("ph_min", config.limits.ph_min);
-    prefs.putFloat("ph_max", config.limits.ph_max);
-    prefs.putUInt("wp_min", config.limits.wp_min);
-    prefs.putUInt("wp_max", config.limits.wp_max);
-    prefs.putFloat("ch_t_high", config.limits.ch_temp_threshold_high);
-    prefs.putFloat("ch_t_low", config.limits.ch_temp_threshold_low);
-    prefs.putShort("ch_wait_allow", config.limits.ch_wait_before_allow);
-    prefs.putShort("ch_wait_deny", config.limits.ch_wait_before_deny);
-    prefs.putUInt("wp_0_derive", config.limits.wp_0_derive);
-    prefs.putFloat("tw_min", config.limits.tw_min);
-    prefs.putFloat("tw_max", config.limits.tw_max);
-    prefs.putFloat("tamb_min", config.limits.tamb_min);
-    prefs.putShort("adcMode", config.sensors.adc_mode);
-    prefs.putShort("adcDatarate", config.sensors.adc_datarate);
-    prefs.putShort("adcGain", config.sensors.adc_gain);
+    store.putBool("dhcp", config.network.dhcp);
+    store.putBool("allowPost", config.network.allow_post);
+    store.putBool("twin_enabled", config.sensors.twin.enabled);
+    store.putBool("waitConvertion", config.sensors.wait_for_conversion);
+    store.putShort("tempResolution", config.sensors.temp_resolution);
+    store.putShort("precisonFact", config.sensors.precision_factor);
+    store.putBool("ph_enabled", config.sensors.ph.enabled);
+    store.putFloat("ph_threshold", config.sensors.ph.threshold);
+    store.putShort("ph_t_accuracy", config.sensors.ph.threshold_accuracy);
+    store.putFloat("ph_vmin", config.sensors.ph.vmin);
+    store.putFloat("ph_vmax", config.sensors.ph.vmax);
+    store.putShort("ph_adc_pin", config.sensors.ph.adc_pin);
+    store.putShort("ph_prec_fact", config.sensors.ph.precision_factor);
+    store.putBool("ph_auto_cal", config.sensors.ph.auto_cal);
+    store.putBool("ch_enabled", config.sensors.ch.enabled);
+    store.putFloat("ch_threshold", config.sensors.ch.threshold);
+    store.putShort("ch_t_accuracy", config.sensors.ch.threshold_accuracy);
+    store.putFloat("ch_vmin", config.sensors.ch.vmin);
+    store.putFloat("ch_vmax", config.sensors.ch.vmax);
+    store.putShort("ch_adc_pin", config.sensors.ch.adc_pin);
+    store.putShort("ch_prec_fact", config.sensors.ch.precision_factor);
+    store.putBool("ch_auto_cal", config.sensors.ch.auto_cal);
+    store.putBool("wp_enabled", config.sensors.wp.enabled);
+    store.putUInt("wp_threshold", config.sensors.wp.threshold);
+    store.putShort("wp_t_accuracy", config.sensors.wp.threshold_accuracy);
+    store.putUInt("wp_vmin", config.sensors.wp.vmin);
+    store.putUInt("wp_vmax", config.sensors.wp.vmax);
+    store.putUInt("v_accuracy", config.sensors.wp.v_accuracy);
+    store.putShort("wp_adc_pin", config.sensors.wp.adc_pin);
+    store.putShort("wp_prec_fact", config.sensors.wp.precision_factor);
+    store.putBool("wp_auto_cal", config.sensors.wp.auto_cal);
+    store.putShort("BacklightTime", config.global.lcd_backlight_duration);
+    store.putDouble("ack_tone", config.global.ack_tone);
+    store.putInt("ackDuration", config.global.ack_duration);
+    store.putInt("wdtDuration", config.global.wdt_duration);
+    store.putBool("serialOut", config.global.serial_out);
+    store.putBool("displayStartup", config.global.display_startup);
+    store.putShort("dayLight", config.network.ntp.day_light);
+    store.putShort("timeZone", config.network.ntp.timezone);
+    store.putString("ntp_server", config.network.ntp.server);
+    store.putBool("forceFilter", config.pump.force_filter);
+    store.putBool("forcePH", config.pump.force_ph);
+    store.putBool("forceCH", config.pump.force_ch);
+    store.putBool("forceLight", config.global.force_light);
+    store.putBool("forceCheck", config.pump.force_check);
+    store.putShort("forceDuration", config.pump.force_duration);
+    store.putUInt("forceStartTime", config.pump.force_start_time);
+    store.putString("mqtt_server", config.network.mqtt.server);
+    store.putBool("mqtt_enabled", config.network.mqtt.enabled);
+    store.putFloat("ch_min", config.limits.ch_min);
+    store.putFloat("ch_max", config.limits.ch_max);
+    store.putFloat("ph_min", config.limits.ph_min);
+    store.putFloat("ph_max", config.limits.ph_max);
+    store.putUInt("wp_min", config.limits.wp_min);
+    store.putUInt("wp_max", config.limits.wp_max);
+    store.putFloat("ch_t_high", config.limits.ch_temp_threshold_high);
+    store.putFloat("ch_t_low", config.limits.ch_temp_threshold_low);
+    store.putShort("ch_wait_allow", config.limits.ch_wait_before_allow);
+    store.putShort("ch_wait_deny", config.limits.ch_wait_before_deny);
+    store.putUInt("wp_0_derive", config.limits.wp_0_derive);
+    store.putFloat("tw_min", config.limits.tw_min);
+    store.putFloat("tw_max", config.limits.tw_max);
+    store.putFloat("tamb_min", config.limits.tamb_min);
+    store.putShort("adcMode", config.sensors.adc_mode);
+    store.putShort("adcDatarate", config.sensors.adc_datarate);
+    store.putShort("adcGain", config.sensors.adc_gain);
 }
 
 void saveConfiguration(domopool_Config &config)
@@ -321,12 +425,13 @@ void initConfigData(domopool_Config &config)
     config.pump.force_ph = false;
     config.pump.force_duration = 0;
     config.pump.force_start_time = 0;
-    prefs.putBool("forceFilter", false);
-    prefs.putBool("forceCH", false);
-    prefs.putBool("forcePH", false);
-    prefs.putShort("forceDuration", 0);
-    prefs.putUInt("forceStartTime", 0);
-    prefs.putBool("reboot", false);
+    store.putBool("forceFilter", false);
+    store.putBool("forceCH", false);
+    store.putBool("forcePH", false);
+    store.putShort("forceDuration", 0);
+    store.putUInt("forceStartTime", 0);
+    store.putBool("reboot", false);
+    rebootRequested = false;
     config.alarms.reboot = false;
 }
 
@@ -336,30 +441,21 @@ bool stopRelay(const int8_t p)
     switch (p)
     {
     case domopool_Relay_names_filter:
-        unsetRelayAuto();
-        prefs.putBool("forceFilter", false);
-        prefs.putBool("forceCH", false);
-        prefs.putBool("forcePH", false);
+    case domopool_Relay_names_all:
+        unpersistedStop |= STOP_ALL;
         break;
+    // Stopping only a dosing pump keeps the duration of the filter run, which
+    // would otherwise continue without a time limit.
     case domopool_Relay_names_ch:
-        unsetRelayAuto();
-        prefs.putBool("forceCH", false);
+        unpersistedStop |= STOP_CH;
         break;
     case domopool_Relay_names_ph:
-        unsetRelayAuto();
-        prefs.putBool("forcePH", false);
-        break;
-    case domopool_Relay_names_all:
-        unsetRelayAuto();
-        prefs.putBool("forceFilter", false);
-        prefs.putBool("forceCH", false);
-        prefs.putBool("forcePH", false);
+        unpersistedStop |= STOP_PH;
         break;
     default:
         return false;
-        break;
     }
-    prefs.putShort("forceDuration", 0);
+    retryUnpersistedStop();
     return true;
 }
 
@@ -370,33 +466,37 @@ bool startRelay(const int8_t p, uint32_t duration)
     {
     // start filter
     case domopool_Relay_names_filter:
+        unpersistedStop &= ~STOP_FILTER;
         unsetRelayAuto();
-        prefs.putBool("forceFilter", true);
-        prefs.putBool("forceCH", false);
-        prefs.putBool("forcePH", false);
+        store.putBool("forceFilter", true);
+        store.putBool("forceCH", false);
+        store.putBool("forcePH", false);
         break;
     // start ch
     case domopool_Relay_names_ch:
+        unpersistedStop &= ~(STOP_FILTER | STOP_CH);
         unsetRelayAuto();
-        prefs.putBool("forceFilter", true);
-        prefs.putBool("forceCH", true);
+        store.putBool("forceFilter", true);
+        store.putBool("forceCH", true);
         break;
     // start ph
     case domopool_Relay_names_ph:
+        unpersistedStop &= ~(STOP_FILTER | STOP_PH);
         unsetRelayAuto();
-        prefs.putBool("forceFilter", true);
-        prefs.putBool("forcePH", true);
+        store.putBool("forceFilter", true);
+        store.putBool("forcePH", true);
         break;
     // start light
     // case domopool_Relay_names_light:
-    //     prefs.putBool("forceLight", true);
+    //     store.putBool("forceLight", true);
     //     break;
     // all relay
     case domopool_Relay_names_all:
+        unpersistedStop = 0;
         unsetRelayAuto();
-        prefs.putBool("forceFilter", true);
-        prefs.putBool("forceCH", true);
-        prefs.putBool("forcePH", true);
+        store.putBool("forceFilter", true);
+        store.putBool("forceCH", true);
+        store.putBool("forcePH", true);
         break;
     default:
         return false;
@@ -405,8 +505,8 @@ bool startRelay(const int8_t p, uint32_t duration)
     const int32_t boundedDuration = duration > static_cast<uint32_t>(INT32_MAX)
                                         ? INT32_MAX
                                         : static_cast<int32_t>(duration);
-    prefs.putShort("forceDuration", normalizeForceDuration(boundedDuration));
-    prefs.putUInt("forceStartTime", millis());
+    store.putShort("forceDuration", normalizeForceDuration(boundedDuration));
+    store.putUInt("forceStartTime", millis());
     return true;
 }
 
@@ -414,19 +514,20 @@ bool startRelay(const int8_t p, uint32_t duration)
 void setRelayAuto()
 {
     markConfigDirty();
-    prefs.putBool("auto", true);
-    prefs.putBool("forceFilter", false);
-    prefs.putBool("forceCH", false);
-    prefs.putBool("forcePH", false);
-    prefs.putShort("forceDuration", 0);
+    unpersistedStop = 0;
+    store.putBool("auto", true);
+    store.putBool("forceFilter", false);
+    store.putBool("forceCH", false);
+    store.putBool("forcePH", false);
+    store.putShort("forceDuration", 0);
     setForceCheck();
 }
 
 void unsetRelayAuto()
 {
     markConfigDirty();
-    prefs.putBool("auto", false);
-    prefs.putShort("forceDuration", 0);
+    store.putBool("auto", false);
+    store.putShort("forceDuration", 0);
 }
 
 void toggleRelayAuto()
@@ -461,7 +562,7 @@ void setPumpTime(const int8_t p)
         break;
     }
 
-    prefs.putShort("pumpTiming", curTiming);
+    store.putShort("pumpTiming", curTiming);
     if (oldTiming == curTiming)
     {
         toggleRelayAuto();
@@ -475,73 +576,73 @@ void setPumpTime(const int8_t p)
 void unsetForceCheck()
 {
     markConfigDirty();
-    prefs.putBool("forceCheck", false);
+    store.putBool("forceCheck", false);
 }
 void setForceCheck()
 {
     markConfigDirty();
-    prefs.putBool("forceCheck", true);
+    store.putBool("forceCheck", true);
 }
 void startMqtt()
 {
     markConfigDirty();
-    prefs.putBool("mqtt_enabled", true);
+    store.putBool("mqtt_enabled", true);
 }
 void stopMqtt()
 {
     markConfigDirty();
-    prefs.putBool("mqtt_enabled", false);
+    store.putBool("mqtt_enabled", false);
 }
 void setMqtt(String server)
 {
     markConfigDirty();
-    prefs.putString("mqtt_server", server);
+    store.putString("mqtt_server", server);
 }
 
-void resetConfig()
+bool resetConfig()
 {
     markConfigDirty();
-    prefs.putBool("init", false);
+    return store.putBool("init", false);
 }
 
 void reboot()
 {
     markConfigDirty();
     Serial.println(F("[WiFi] System asked to reboot"));
-    prefs.putBool("reboot", true);
+    rebootRequested = true;
 }
 
 void setADC(domopool_Sensors &sens)
 {
     markConfigDirty();
-    prefs.putShort("adcMode", sens.adc_mode);
-    prefs.putShort("adcGain", sens.adc_gain);
-    prefs.putShort("adcDatarate", sens.adc_datarate);
+    store.putShort("adcMode", sens.adc_mode);
+    store.putShort("adcGain", sens.adc_gain);
+    store.putShort("adcDatarate", sens.adc_datarate);
 }
 
 void setWP(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
     normalizeWpSensorConfig(analog);
-    prefs.putUInt("wp_threshold", analog.threshold);
-    prefs.putShort("wp_t_accuracy", analog.threshold_accuracy);
-    prefs.putShort("wp_adc_pin", analog.adc_pin);
-    prefs.putUInt("wp_vmin", analog.vmin);
-    prefs.putUInt("wp_vmax", analog.vmax);
-    prefs.putUInt("v_accuracy", analog.v_accuracy);
-    prefs.putBool("wp_auto_cal", analog.auto_cal);
+    store.putUInt("wp_threshold", analog.threshold);
+    store.putShort("wp_t_accuracy", analog.threshold_accuracy);
+    store.putShort("wp_adc_pin", analog.adc_pin);
+    store.putUInt("wp_vmin", analog.vmin);
+    store.putUInt("wp_vmax", analog.vmax);
+    store.putUInt("v_accuracy", analog.v_accuracy);
+    store.putBool("wp_auto_cal", analog.auto_cal);
 }
 
 void enableWP()
 {
     markConfigDirty();
-    prefs.putBool("wp_enabled", true);
+    store.putBool("wp_enabled", true);
 }
 
 void disableWP()
 {
     markConfigDirty();
-    prefs.putBool("wp_enabled", false);
+    store.putBool("wp_enabled", false);
 }
 
 void setPH(domopool_AnalogSensor &analog)
@@ -557,24 +658,24 @@ void setPH(domopool_AnalogSensor &analog)
         analog.vmin = 0;
         analog.vmax = 0;
     }
-    prefs.putFloat("ph_threshold", analog.threshold);
-    prefs.putShort("ph_t_accuracy", analog.threshold_accuracy);
-    prefs.putShort("ph_adc_pin", analog.adc_pin);
-    prefs.putFloat("ph_vmin", analog.vmin);
-    prefs.putFloat("ph_vmax", analog.vmax);
-    prefs.putBool("ph_auto_cal", analog.auto_cal);
+    store.putFloat("ph_threshold", analog.threshold);
+    store.putShort("ph_t_accuracy", analog.threshold_accuracy);
+    store.putShort("ph_adc_pin", analog.adc_pin);
+    store.putFloat("ph_vmin", analog.vmin);
+    store.putFloat("ph_vmax", analog.vmax);
+    store.putBool("ph_auto_cal", analog.auto_cal);
 }
 
 void enablePH()
 {
     markConfigDirty();
-    prefs.putBool("ph_enabled", true);
+    store.putBool("ph_enabled", true);
 }
 
 void disablePH()
 {
     markConfigDirty();
-    prefs.putBool("ph_enabled", false);
+    store.putBool("ph_enabled", false);
 }
 
 void setCH(domopool_AnalogSensor &analog)
@@ -590,44 +691,44 @@ void setCH(domopool_AnalogSensor &analog)
         analog.vmin = 0;
         analog.vmax = 0;
     }
-    prefs.putFloat("ch_threshold", analog.threshold);
-    prefs.putShort("ch_t_accuracy", analog.threshold_accuracy);
-    prefs.putShort("ch_adc_pin", analog.adc_pin);
-    prefs.putFloat("ch_vmin", analog.vmin);
-    prefs.putFloat("ch_vmax", analog.vmax);
-    prefs.putBool("ch_auto_cal", analog.auto_cal);
+    store.putFloat("ch_threshold", analog.threshold);
+    store.putShort("ch_t_accuracy", analog.threshold_accuracy);
+    store.putShort("ch_adc_pin", analog.adc_pin);
+    store.putFloat("ch_vmin", analog.vmin);
+    store.putFloat("ch_vmax", analog.vmax);
+    store.putBool("ch_auto_cal", analog.auto_cal);
 }
 
 void enableCH()
 {
     markConfigDirty();
-    prefs.putBool("ch_enabled", true);
+    store.putBool("ch_enabled", true);
 }
 
 void disableCH()
 {
     markConfigDirty();
-    prefs.putBool("ch_enabled", false);
+    store.putBool("ch_enabled", false);
 }
 
 void setLimits(domopool_Limits &limits)
 {
     markConfigDirty();
     normalizeSafetyLimits(limits);
-    prefs.putFloat("ch_min", limits.ch_min);
-    prefs.putFloat("ch_max", limits.ch_max);
-    prefs.putFloat("ph_min", limits.ph_min);
-    prefs.putFloat("ph_max", limits.ph_max);
-    prefs.putUInt("wp_min", limits.wp_min);
-    prefs.putUInt("wp_max", limits.wp_max);
-    prefs.putFloat("ch_t_high", limits.ch_temp_threshold_high);
-    prefs.putFloat("ch_t_low", limits.ch_temp_threshold_low);
-    prefs.putShort("ch_wait_allow", limits.ch_wait_before_allow);
-    prefs.putShort("ch_wait_deny", limits.ch_wait_before_deny);
-    prefs.putUInt("wp_0_derive", limits.wp_0_derive);
-    prefs.putFloat("tw_min", limits.tw_min);
-    prefs.putFloat("tw_max", limits.tw_max);
-    prefs.putFloat("tamb_min", limits.tamb_min);
+    store.putFloat("ch_min", limits.ch_min);
+    store.putFloat("ch_max", limits.ch_max);
+    store.putFloat("ph_min", limits.ph_min);
+    store.putFloat("ph_max", limits.ph_max);
+    store.putUInt("wp_min", limits.wp_min);
+    store.putUInt("wp_max", limits.wp_max);
+    store.putFloat("ch_t_high", limits.ch_temp_threshold_high);
+    store.putFloat("ch_t_low", limits.ch_temp_threshold_low);
+    store.putShort("ch_wait_allow", limits.ch_wait_before_allow);
+    store.putShort("ch_wait_deny", limits.ch_wait_before_deny);
+    store.putUInt("wp_0_derive", limits.wp_0_derive);
+    store.putFloat("tw_min", limits.tw_min);
+    store.putFloat("tw_max", limits.tw_max);
+    store.putFloat("tamb_min", limits.tamb_min);
 }
 
 void alarms2doc(domopool_Config &config, JsonDocument &doc)
@@ -651,6 +752,9 @@ void alarms2doc(domopool_Config &config, JsonDocument &doc)
     doc["wpLow"] = config.alarms.wp_low;
     doc["wpValue"] = config.alarms.wp_value;
     doc["reboot"] = config.alarms.reboot;
+    doc["twaterFault"] = isInvalidTemp(config.metrics.twater);
+    doc["tambFault"] = isInvalidTemp(config.metrics.tamb);
+    doc["storage"] = storageFault;
 }
 
 void metrics2doc(domopool_Config &config, JsonDocument &doc)
