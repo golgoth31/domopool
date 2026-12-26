@@ -8,6 +8,30 @@ inline bool requiresAuth(const char *path) {
                     std::strcmp(path, "/ui/upload") == 0);
 }
 
+enum class AuthResult {
+    Allow,
+    Forbidden,
+    Unauthorized
+};
+
+struct AuthPolicyInput {
+    bool requiresAuth;
+    bool isPost;
+    bool allowPost;
+    bool passwordConfigured;
+    bool basicScheme;
+    bool credentialsValid;
+};
+
+inline AuthResult evaluateAuthPolicy(const AuthPolicyInput &input) {
+    if (input.isPost && !input.allowPost) return AuthResult::Forbidden;
+    if (!input.requiresAuth) return AuthResult::Allow;
+    if (input.passwordConfigured && input.basicScheme && input.credentialsValid) {
+        return AuthResult::Allow;
+    }
+    return AuthResult::Unauthorized;
+}
+
 inline bool allowedUploadName(const char *name) {
     if (!name || !name[0] || std::strlen(name) > 255) return false;
     return !std::strstr(name, "..") && !std::strchr(name, '/') &&
