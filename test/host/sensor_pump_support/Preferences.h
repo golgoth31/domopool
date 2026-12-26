@@ -14,6 +14,10 @@ public:
         shortValues.clear();
         ucharValues.clear();
         uintValues.clear();
+        doubleValues.clear();
+        intValues.clear();
+        floatValues.clear();
+        stringValues.clear();
     }
     size_t freeEntries() { return 0; }
 
@@ -45,18 +49,41 @@ public:
     }
     void putUInt(const char *key, uint32_t value) { uintValues[key] = value; }
 
-    double getDouble(const char *, double defaultValue) { return defaultValue; }
-    void putDouble(const char *, double) {}
-    int32_t getInt(const char *, int32_t defaultValue) { return defaultValue; }
-    void putInt(const char *, int32_t) {}
-    float getFloat(const char *, float defaultValue) { return defaultValue; }
-    void putFloat(const char *, float) {}
-    String getString(const char *, String defaultValue) { return defaultValue; }
-    void putString(const char *, String) {}
+    double getDouble(const char *key, double defaultValue)
+    {
+        const auto found = doubleValues.find(key);
+        return found == doubleValues.end() ? defaultValue : found->second;
+    }
+    void putDouble(const char *key, double value) { doubleValues[key] = value; }
+
+    int32_t getInt(const char *key, int32_t defaultValue)
+    {
+        const auto found = intValues.find(key);
+        return found == intValues.end() ? defaultValue : found->second;
+    }
+    void putInt(const char *key, int32_t value) { intValues[key] = value; }
+
+    float getFloat(const char *key, float defaultValue)
+    {
+        const auto found = floatValues.find(key);
+        return found == floatValues.end() ? defaultValue : found->second;
+    }
+    void putFloat(const char *key, float value) { floatValues[key] = value; }
+
+    String getString(const char *key, String defaultValue)
+    {
+        const auto found = stringValues.find(key);
+        return found == stringValues.end() ? defaultValue : String(found->second.c_str());
+    }
+    void putString(const char *key, String value) { stringValues[key] = value.c_str(); }
 
 private:
     std::map<std::string, bool> boolValues;
     std::map<std::string, short> shortValues;
     std::map<std::string, uint8_t> ucharValues;
     std::map<std::string, uint32_t> uintValues;
+    std::map<std::string, double> doubleValues;
+    std::map<std::string, int32_t> intValues;
+    std::map<std::string, float> floatValues;
+    std::map<std::string, std::string> stringValues;
 };

@@ -44,6 +44,8 @@ size_t serializeJson(JsonDocument &, char *output, size_t capacity) {
 void formatCurrentTime(char *, size_t) {}
 
 void saveConfiguration(domopool_Config &) { ++hostSaveConfigurationCalls; }
+bool configNeedsReload() { return false; }
+void pref2config(domopool_Config &) {}
 bool stopRelay(const int8_t) {
   ++hostStopRelayCalls;
   return true;

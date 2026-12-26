@@ -1,5 +1,6 @@
 #include "Aconfig.h"
 #include "ConfigValidation.h"
+#include "SafetyConfigValidation.h"
 
 const char *networkFile = "/network.jsn";
 Preferences prefs;
@@ -69,29 +70,45 @@ void pref2config(domopool_Config &config)
     config.network.mqtt.enabled = prefs.getBool("mqtt_enabled", false);
 
     config.sensors.ph.enabled = prefs.getBool("ph_enabled", false);
-    config.sensors.ph.threshold = prefs.getFloat("ph_threshold", 7.4);
-    config.sensors.ph.threshold_accuracy = prefs.getShort("ph_t_accuracy", 0);
-    config.sensors.ph.vmin = prefs.getFloat("ph_vmin", 0);
-    config.sensors.ph.vmax = prefs.getFloat("ph_vmax", 0);
+    config.sensors.ph.threshold = normalizeRangedUint32Float(
+        prefs.getFloat("ph_threshold", 7.4), 0, 14, 7);
+    config.sensors.ph.threshold_accuracy = normalizePressureAccuracy(
+        prefs.getShort("ph_t_accuracy", 0), 0);
+    config.sensors.ph.vmin = normalizeUint32Float(prefs.getFloat("ph_vmin", 0), 0);
+    config.sensors.ph.vmax = normalizeUint32Float(prefs.getFloat("ph_vmax", 0), 0);
+    if (config.sensors.ph.vmin > config.sensors.ph.vmax)
+    {
+        config.sensors.ph.vmin = 0;
+        config.sensors.ph.vmax = 0;
+    }
     config.sensors.ph.adc_pin = prefs.getShort("ph_adc_pin", 2);
     config.sensors.ph.precision_factor = nonzeroFactor(prefs.getShort("ph_prec_fact", 100), 100);
     config.sensors.ph.auto_cal = prefs.getBool("ph_auto_cal", true);
 
     config.sensors.ch.enabled = prefs.getBool("ch_enabled", false);
-    config.sensors.ch.threshold = prefs.getFloat("ch_threshold", 0);
-    config.sensors.ch.threshold_accuracy = prefs.getShort("ch_t_accuracy", 0);
-    config.sensors.ch.vmin = prefs.getFloat("ch_vmin", 0);
-    config.sensors.ch.vmax = prefs.getFloat("ch_vmax", 0);
+    config.sensors.ch.threshold = normalizeRangedUint32Float(
+        prefs.getFloat("ch_threshold", 0), 0, MAX_CH_CONFIG_VALUE, 0);
+    config.sensors.ch.threshold_accuracy = normalizePressureAccuracy(
+        prefs.getShort("ch_t_accuracy", 0), 0);
+    config.sensors.ch.vmin = normalizeUint32Float(prefs.getFloat("ch_vmin", 0), 0);
+    config.sensors.ch.vmax = normalizeUint32Float(prefs.getFloat("ch_vmax", 0), 0);
+    if (config.sensors.ch.vmin > config.sensors.ch.vmax)
+    {
+        config.sensors.ch.vmin = 0;
+        config.sensors.ch.vmax = 0;
+    }
     config.sensors.ch.adc_pin = prefs.getShort("ch_adc_pin", 1);
     config.sensors.ch.precision_factor = nonzeroFactor(prefs.getShort("ch_prec_fact", 100), 100);
     config.sensors.ch.auto_cal = prefs.getBool("ch_auto_cal", true);
 
     config.sensors.wp.enabled = prefs.getBool("wp_enabled", false);
     config.sensors.wp.threshold = prefs.getUInt("wp_threshold", 500000);
-    config.sensors.wp.threshold_accuracy = prefs.getShort("wp_t_accuracy", 8);
+    config.sensors.wp.threshold_accuracy = normalizePressureAccuracy(
+        prefs.getShort("wp_t_accuracy", 8), 8);
     config.sensors.wp.vmin = prefs.getUInt("wp_vmin", 500000);
     config.sensors.wp.vmax = prefs.getUInt("wp_vmax", 4500000);
-    config.sensors.wp.v_accuracy = prefs.getUInt("v_accuracy", 1000000);
+    config.sensors.wp.v_accuracy = prefs.getUInt("v_accuracy", DEFAULT_V_ACCURACY);
+    normalizeWpSensorConfig(config.sensors.wp);
     config.sensors.wp.adc_pin = prefs.getShort("wp_adc_pin", 3);
     config.sensors.wp.precision_factor = nonzeroFactor(prefs.getShort("wp_prec_fact", 100), 100);
     config.sensors.wp.auto_cal = prefs.getBool("wp_auto_cal", true);
@@ -134,16 +151,7 @@ void pref2config(domopool_Config &config)
     config.limits.tw_max = prefs.getFloat("tw_max", 30);
     config.limits.tamb_min = prefs.getFloat("tamb_min", 0);
 
-    if (!validPressureLimits(config.limits.wp_min, config.limits.wp_max))
-    {
-        config.limits.wp_min = 200000;
-        config.limits.wp_max = 2000000;
-    }
-    if (!validTemperatureLimits(config.limits.tw_min, config.limits.tw_max))
-    {
-        config.limits.tw_min = 2;
-        config.limits.tw_max = 30;
-    }
+    normalizeSafetyLimits(config.limits);
 
     config.alarms.reboot = prefs.getBool("reboot", false);
 }
@@ -203,6 +211,30 @@ void loadDefaultConfig(domopool_Config &config)
 void config2pref(domopool_Config &config)
 {
     markConfigDirty();
+    if (config.sensors.ph.threshold > 14)
+    {
+        config.sensors.ph.threshold = 7;
+    }
+    config.sensors.ph.threshold_accuracy = normalizePressureAccuracy(
+        config.sensors.ph.threshold_accuracy, 0);
+    if (config.sensors.ph.vmin > config.sensors.ph.vmax)
+    {
+        config.sensors.ph.vmin = 0;
+        config.sensors.ph.vmax = 0;
+    }
+    if (config.sensors.ch.threshold > static_cast<uint32_t>(MAX_CH_CONFIG_VALUE))
+    {
+        config.sensors.ch.threshold = 0;
+    }
+    config.sensors.ch.threshold_accuracy = normalizePressureAccuracy(
+        config.sensors.ch.threshold_accuracy, 0);
+    if (config.sensors.ch.vmin > config.sensors.ch.vmax)
+    {
+        config.sensors.ch.vmin = 0;
+        config.sensors.ch.vmax = 0;
+    }
+    normalizeWpSensorConfig(config.sensors.wp);
+    normalizeSafetyLimits(config.limits);
     prefs.putBool("dhcp", config.network.dhcp);
     prefs.putBool("allowPost", config.network.allow_post);
     prefs.putBool("twin_enabled", config.sensors.twin.enabled);
@@ -490,11 +522,13 @@ void setADC(domopool_Sensors &sens)
 void setWP(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
+    normalizeWpSensorConfig(analog);
     prefs.putUInt("wp_threshold", analog.threshold);
-    prefs.putInt("wp_t_accuracy", analog.threshold_accuracy);
-    prefs.putInt("wp_adc_pin", analog.adc_pin);
+    prefs.putShort("wp_t_accuracy", analog.threshold_accuracy);
+    prefs.putShort("wp_adc_pin", analog.adc_pin);
     prefs.putUInt("wp_vmin", analog.vmin);
     prefs.putUInt("wp_vmax", analog.vmax);
+    prefs.putUInt("v_accuracy", analog.v_accuracy);
     prefs.putBool("wp_auto_cal", analog.auto_cal);
 }
 
@@ -513,9 +547,19 @@ void disableWP()
 void setPH(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
+    if (analog.threshold > 14)
+    {
+        analog.threshold = 7;
+    }
+    analog.threshold_accuracy = normalizePressureAccuracy(analog.threshold_accuracy, 0);
+    if (analog.vmin > analog.vmax)
+    {
+        analog.vmin = 0;
+        analog.vmax = 0;
+    }
     prefs.putFloat("ph_threshold", analog.threshold);
-    prefs.putInt("ph_t_accuracy", analog.threshold_accuracy);
-    prefs.putInt("ph_adc_pin", analog.adc_pin);
+    prefs.putShort("ph_t_accuracy", analog.threshold_accuracy);
+    prefs.putShort("ph_adc_pin", analog.adc_pin);
     prefs.putFloat("ph_vmin", analog.vmin);
     prefs.putFloat("ph_vmax", analog.vmax);
     prefs.putBool("ph_auto_cal", analog.auto_cal);
@@ -536,9 +580,19 @@ void disablePH()
 void setCH(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
+    if (analog.threshold > static_cast<uint32_t>(MAX_CH_CONFIG_VALUE))
+    {
+        analog.threshold = 0;
+    }
+    analog.threshold_accuracy = normalizePressureAccuracy(analog.threshold_accuracy, 0);
+    if (analog.vmin > analog.vmax)
+    {
+        analog.vmin = 0;
+        analog.vmax = 0;
+    }
     prefs.putFloat("ch_threshold", analog.threshold);
-    prefs.putInt("ch_t_accuracy", analog.threshold_accuracy);
-    prefs.putInt("ch_adc_pin", analog.adc_pin);
+    prefs.putShort("ch_t_accuracy", analog.threshold_accuracy);
+    prefs.putShort("ch_adc_pin", analog.adc_pin);
     prefs.putFloat("ch_vmin", analog.vmin);
     prefs.putFloat("ch_vmax", analog.vmax);
     prefs.putBool("ch_auto_cal", analog.auto_cal);
@@ -559,6 +613,7 @@ void disableCH()
 void setLimits(domopool_Limits &limits)
 {
     markConfigDirty();
+    normalizeSafetyLimits(limits);
     prefs.putFloat("ch_min", limits.ch_min);
     prefs.putFloat("ch_max", limits.ch_max);
     prefs.putFloat("ph_min", limits.ph_min);

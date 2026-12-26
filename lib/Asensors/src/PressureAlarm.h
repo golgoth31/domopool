@@ -1,10 +1,22 @@
 #pragma once
 #include <cstdint>
 
-inline bool highPressure(int32_t wp, uint32_t maximum) {
-    return wp >= static_cast<int32_t>(maximum);
+inline int64_t pressureDelta(uint32_t voltage, uint32_t threshold) {
+    return (static_cast<int64_t>(voltage) - static_cast<int64_t>(threshold)) * 4;
 }
 
-inline bool clearLowPressure(bool filterOn, int32_t wp, uint32_t minimum) {
-    return !filterOn || wp > static_cast<int32_t>(minimum);
+inline uint32_t pressureMetric(int64_t wp) {
+    if (wp <= 0) {
+        return 0;
+    }
+    return wp >= static_cast<int64_t>(UINT32_MAX) ? UINT32_MAX
+                                                  : static_cast<uint32_t>(wp);
+}
+
+inline bool highPressure(int64_t wp, uint32_t maximum) {
+    return wp >= static_cast<int64_t>(maximum);
+}
+
+inline bool clearLowPressure(bool filterOn, int64_t wp, uint32_t minimum) {
+    return !filterOn || wp > static_cast<int64_t>(minimum);
 }

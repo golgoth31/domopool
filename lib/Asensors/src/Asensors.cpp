@@ -1,6 +1,8 @@
 #include "Asensors.h"
 #include "DeviceAddress.h"
 #include "PressureAlarm.h"
+#include "ConfigValidation.h"
+#include "TemperatureSafety.h"
 #include <Wire.h>
 
 Preferences sensPrefs;
@@ -18,18 +20,6 @@ uint8_t blankMaxNumber = 1;
 static void sensorPrefKey(char *key, size_t len, const char *temp, uint8_t index)
 {
     snprintf(key, len, "%s%u", temp, index);
-}
-
-static bool isInvalidTemp(float temp)
-{
-    return temp == DEVICE_DISCONNECTED_C ||
-           temp == DEVICE_POWER_ON_RESET_C ||
-           temp == DEVICE_INSUFFICIENT_POWER_C ||
-           temp == DEVICE_FAULT_OPEN_C ||
-           temp == DEVICE_FAULT_SHORTGND_C ||
-           temp == DEVICE_FAULT_SHORTVDD_C ||
-           temp == 85.0f ||
-           temp >= 125.0f;
 }
 
 bool checkAddress(DeviceAddress deviceAddress, const char *temp)
@@ -258,8 +248,9 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
 float roundVal(float val, uint8_t factor)
 {
+    if (isInvalidTemp(val)) return DEVICE_DISCONNECTED_C;
     if (factor == 0) return val;
-    int abs = val * factor;
+    int abs = static_cast<int>(val * factor);
     // int dec = (val - abs) * 100;
     // if (dec < 25)
     // {
@@ -353,12 +344,19 @@ void initializeADS115(domopool_Config &config, ADS1115 &ads, int sda, int scl)
 // do not calibrate if threshold is above limits around wp vmin
 uint32_t autoWPThreshold(domopool_Config &config)
 {
-    uint32_t pct = (config.sensors.wp.vmin * config.sensors.wp.threshold_accuracy) / 100;
-    uint32_t l_min = config.sensors.wp.vmin - pct;
-    uint32_t l_max = config.sensors.wp.vmin + pct;
+    const uint32_t accuracy = clampPressureAccuracy(config.sensors.wp.threshold_accuracy);
+    const uint64_t vmin = config.sensors.wp.vmin;
+    const uint64_t pct = (vmin * static_cast<uint64_t>(accuracy)) / 100;
+    const uint32_t l_min = pct >= vmin ? 0 : static_cast<uint32_t>(vmin - pct);
+    const uint64_t upper = vmin + pct;
+    const uint32_t l_max = upper >= static_cast<uint64_t>(MAX_SCALED_WP_VOLT)
+                               ? MAX_SCALED_WP_VOLT
+                               : static_cast<uint32_t>(upper);
 
-    // Check if we are really far from 0.5V
-    if (l_min <= config.metrics.wp_volt && config.metrics.wp_volt <= l_max)
+    // Check if we are really far from 0.5V. UINT32_MAX remains invalid and
+    // must never become a calibration threshold.
+    if (config.metrics.wp_volt != INVALID_WP_VOLT && l_min <= l_max &&
+        l_min <= config.metrics.wp_volt && config.metrics.wp_volt <= l_max)
     {
         config.alarms.wp_broken = false;
         config.sensors.wp.threshold = config.metrics.wp_volt;
@@ -388,8 +386,15 @@ void getWPAnalog(domopool_Config &config, ADS1115 &ads)
         raw = ads.getValue();
         ads.requestADC(config.sensors.wp.adc_pin);
         val = ads.toVoltage(raw);
+        uint32_t scaled = 0;
+        if (!scaleWPVoltage(val, config.sensors.wp.v_accuracy, scaled))
+        {
+            config.alarms.ads1115.not_ready = true;
+            config.metrics.wp_volt = INVALID_WP_VOLT;
+            return;
+        }
+        config.metrics.wp_volt = scaled;
         config.alarms.ads1115.not_ready = false;
-        config.metrics.wp_volt = val * config.sensors.wp.v_accuracy;
     }
     else
     {
@@ -403,7 +408,8 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 
     if (config.alarms.ads1115.not_ready ||
         config.alarms.ads1115.not_connected ||
-        config.alarms.ads1115.not_started)
+        config.alarms.ads1115.not_started ||
+        config.metrics.wp_volt == INVALID_WP_VOLT)
     {
         config.alarms.wp_broken = true;
         config.alarms.wp_high = false;
@@ -416,13 +422,14 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 
     config.alarms.wp_broken = false;
 
-    int32_t wp = ((int32_t)config.metrics.wp_volt - (int32_t)config.sensors.wp.threshold) * 4;
-    // metrics.wp is uint32 in protobuf: keep the signed value for alarms, store 0 if below threshold
-    config.metrics.wp = (wp < 0) ? 0 : (uint32_t)wp;
+    const int64_t wp = pressureDelta(config.metrics.wp_volt, config.sensors.wp.threshold);
+    // Keep the signed value for alarms and clamp the unsigned protobuf metric.
+    config.metrics.wp = pressureMetric(wp);
 
     // autocalibrate if we have derived from 0 Bar
+    const int64_t derive = static_cast<int64_t>(config.limits.wp_0_derive);
     if (!config.states.filter_on && config.sensors.wp.auto_cal &&
-        (wp >= (int32_t)config.limits.wp_0_derive || wp <= -(int32_t)config.limits.wp_0_derive))
+        (wp >= derive || wp <= -derive))
     {
         autoWPThreshold(config);
     }

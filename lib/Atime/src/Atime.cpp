@@ -1,6 +1,7 @@
 #include "Atime.h"
 
 #include <ctime>
+#include <sys/time.h>
 
 tm timedata;
 RtcDateTime rdt;
@@ -102,6 +103,30 @@ time_t getNTPTime()
     tmElem.Year = (timedata.tm_year + 1900) - 1970;
     return makeTime(tmElem);
 }
+static void syncSystemUtcFromRtc(const RtcDateTime &value)
+{
+    // configTime() installs the configured timezone/DST rules. mktime()
+    // interprets the RTC's local calendar in that timezone and returns the
+    // corresponding UTC epoch; TimeLib continues to receive the local fields.
+    struct tm local = {};
+    local.tm_year = value.Year() - 1900;
+    local.tm_mon = value.Month() - 1;
+    local.tm_mday = value.Day();
+    local.tm_hour = value.Hour();
+    local.tm_min = value.Minute();
+    local.tm_sec = value.Second();
+    local.tm_isdst = -1;
+    const time_t utc = mktime(&local);
+    if (utc == static_cast<time_t>(-1))
+    {
+        return;
+    }
+    struct timeval systemTime = {};
+    systemTime.tv_sec = utc;
+    systemTime.tv_usec = 0;
+    settimeofday(&systemTime, nullptr);
+}
+
 time_t getRTCTime()
 {
     rdt = RTC.GetDateTime();
@@ -119,6 +144,7 @@ time_t getRTCTime()
         rtcConfig->states.rtc = true;
         rtcConfig->alarms.rtc = false;
     }
+    syncSystemUtcFromRtc(rdt);
     tmElements_t tmElem;
     tmElem.Day = rdt.Day();
     tmElem.Hour = rdt.Hour();
@@ -214,6 +240,14 @@ void initSystemTime(domopool_Config &config, int sda, int scl)
     }
     // setSyncInterval(3600);
     setSytemTime(config);
+    if (!config.states.ntp && config.states.rtc)
+    {
+        const time_t rtcLocalTime = getRTCTime();
+        if (rtcLocalTime != 0)
+        {
+            setTime(rtcLocalTime);
+        }
+    }
 
     // SetDateTime() can clear LastError(), so retain initialization failures
     // separately and evaluate the final state only after every init operation.

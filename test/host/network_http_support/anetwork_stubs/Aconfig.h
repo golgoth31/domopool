@@ -28,6 +28,8 @@ size_t serializeJson(JsonDocument &, char *, size_t);
 void formatCurrentTime(char *buf, size_t len);
 
 void saveConfiguration(domopool_Config &config);
+bool configNeedsReload();
+void pref2config(domopool_Config &config);
 bool stopRelay(const int8_t p);
 bool startRelay(const int8_t p, uint32_t duration);
 void setPumpTime(const int8_t p);

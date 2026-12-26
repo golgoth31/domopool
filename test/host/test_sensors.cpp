@@ -1,7 +1,9 @@
 #include "Asensors.h"
 #include <Wire.h>
 
+#include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 SerialStub Serial;
@@ -12,6 +14,7 @@ extern uint8_t blankMaxNumber;
 extern Preferences sensPrefs;
 
 float roundVal(float val, uint8_t factor);
+uint32_t autoWPThreshold(domopool_Config &config);
 
 void disableWP() {}
 
@@ -85,6 +88,94 @@ domopool_Config temperatureConfig()
 void testRoundValZeroFactor()
 {
     expect(roundVal(12.5f, 0) == 12.5f, "roundVal returns the input for a zero factor");
+}
+
+void testRoundValRejectsNonFiniteAndOutOfRangeTemperatures()
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    expect(roundVal(nan, 10) == DEVICE_DISCONNECTED_C,
+           "roundVal normalizes NaN before float-to-int conversion");
+    expect(roundVal(-100.0f, 10) == DEVICE_DISCONNECTED_C,
+           "roundVal normalizes an unlisted below-range temperature");
+    expect(roundVal(std::numeric_limits<float>::infinity(), 10) == DEVICE_DISCONNECTED_C,
+           "roundVal normalizes infinity before float-to-int conversion");
+}
+
+void testPressureCalculationUsesWideArithmetic()
+{
+    domopool_Config config = pressureConfig();
+    config.sensors.wp.threshold = 2000000000UL;
+    config.sensors.wp.v_accuracy = 1;
+    config.limits.wp_min = 0;
+    config.limits.wp_max = UINT32_MAX;
+    config.states.filter_on = true;
+    ADS1115 ads;
+    ads.connected = true;
+    ads.ready = true;
+    ads.voltage = 4000000000.0f;
+    blankFilterStart = 0;
+
+    getWP(config, ads);
+
+    const uint64_t wideExpected =
+        (static_cast<uint64_t>(config.metrics.wp_volt) - 2000000000ULL) * 4;
+    const uint32_t expected = wideExpected > UINT32_MAX ? UINT32_MAX
+                                                         : static_cast<uint32_t>(wideExpected);
+    expect(config.metrics.wp_volt > 2000000000UL,
+           "wide-pressure fixture reads above the 2,000,000,000 threshold");
+    expect(wideExpected > UINT32_MAX,
+           "wide-pressure fixture exercises derived-pressure clamping");
+    expect(config.metrics.wp == expected,
+           "pressure subtraction and multiplication do not overflow signed 32-bit arithmetic");
+}
+
+void testVoltageConversionClampsAndRejectsInvalidValues()
+{
+    domopool_Config config = pressureConfig();
+    config.sensors.wp.threshold = 0;
+    config.sensors.wp.v_accuracy = 1000;
+    config.limits.wp_min = 0;
+    config.limits.wp_max = UINT32_MAX;
+    config.states.filter_on = true;
+    ADS1115 ads;
+    ads.connected = true;
+    ads.ready = true;
+    ads.voltage = std::numeric_limits<float>::max();
+    blankFilterStart = 0;
+
+    getWP(config, ads);
+
+    expect(config.metrics.wp_volt == UINT32_MAX - 1,
+           "finite voltage overflow clamps without colliding with the invalid sentinel");
+    expect(config.metrics.wp == UINT32_MAX,
+           "derived pressure clamps to the protobuf uint32 range");
+
+    config = pressureConfig();
+    config.sensors.wp.v_accuracy = 1000;
+    config.metrics.wp_volt = 123;
+    ads.voltage = std::numeric_limits<float>::quiet_NaN();
+    getWP(config, ads);
+
+    expect(config.alarms.ads1115.not_ready && config.alarms.wp_broken,
+           "non-finite voltage fails the pressure read closed");
+    expect(config.metrics.wp_volt == UINT32_MAX && config.metrics.wp == 0,
+           "non-finite voltage normalizes pressure metrics to invalid/zero");
+}
+
+void testAutoCalibrationUsesWideBoundedArithmetic()
+{
+    domopool_Config config = pressureConfig();
+    config.sensors.wp.vmin = 4000000000UL;
+    config.sensors.wp.threshold_accuracy = 200;
+    config.metrics.wp_volt = 1000;
+    config.alarms.wp_broken = true;
+
+    autoWPThreshold(config);
+
+    expect(!config.alarms.wp_broken,
+           "auto-calibration bounds use wide intermediates and explicit clamping");
+    expect(config.sensors.wp.threshold == 1000,
+           "a reading inside the clamped auto-calibration bounds updates the threshold");
 }
 
 void testFailedPressureReads()
@@ -235,6 +326,12 @@ void testInvalidTestInjectionsClearAlarmsAndNormalizeMetrics()
          20, DEVICE_DISCONNECTED_C},
         {"invalid injected water and ambient", 85, DEVICE_FAULT_OPEN_C,
          DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C},
+        {"NaN injected water", std::numeric_limits<float>::quiet_NaN(), 20,
+         DEVICE_DISCONNECTED_C, 20},
+        {"below-range injected ambient", 20, -100,
+         20, DEVICE_DISCONNECTED_C},
+        {"infinite injected water", std::numeric_limits<float>::infinity(), 20,
+         DEVICE_DISCONNECTED_C, 20},
     };
 
     for (const InjectionCase &testCase : cases)
@@ -291,6 +388,10 @@ void testRegistrationStoresMaximumRealisticAddressInProtobuf()
 int main()
 {
     testRoundValZeroFactor();
+    testRoundValRejectsNonFiniteAndOutOfRangeTemperatures();
+    testPressureCalculationUsesWideArithmetic();
+    testVoltageConversionClampsAndRejectsInvalidValues();
+    testAutoCalibrationUsesWideBoundedArithmetic();
     testFailedPressureReads();
     testValidPressureReadClearsBroken();
     testFailedAutoCalibrationCanSetBroken();

@@ -96,6 +96,7 @@ PROTO_DEFINES=(
 PROTO_INCLUDES=(
   -I "$ROOT/test/host/network_http_support/anetwork_stubs"
   -I "$ROOT/lib/Anetwork/src"
+  -I "$ROOT/lib/Aconfig/src"
   -isystem "$BUILD_DIR/support"
   -isystem "$LIB_DIR/src"
   -isystem "$LIB_DIR/examples/arduino_emulator"
@@ -140,3 +141,5 @@ c++ "${CXXFLAGS[@]}" "${COMMON_OBJECTS[@]}" "${PROTO_OBJECTS[@]}" \
 "$BUILD_DIR/test_network_commands" --reboot-terminal
 "$BUILD_DIR/test_network_commands" --reset-terminal
 "$BUILD_DIR/test_network_commands" --continuous
+"$BUILD_DIR/test_network_commands" --validation
+"$BUILD_DIR/test_network_commands" --post-policy

@@ -1,7 +1,9 @@
 #include "Apump.h"
 #include <DallasTemperature.h>
 
+#include <cmath>
 #include <cstdio>
+#include <limits>
 #include <string>
 
 SerialStub Serial;
@@ -110,6 +112,33 @@ void testInvalidWaterFailsClosed()
 void testInvalidAmbientFailsClosed()
 {
     checkInvalidTemperature(20, DEVICE_DISCONNECTED_C, "invalid tamb");
+}
+
+void testNonFiniteAndOutOfRangeTemperaturesFailClosed()
+{
+    checkInvalidTemperature(std::numeric_limits<float>::quiet_NaN(), 20, "NaN twater");
+    checkInvalidTemperature(20, std::numeric_limits<float>::infinity(), "infinite tamb");
+    checkInvalidTemperature(-100, 20, "below-range twater");
+    checkInvalidTemperature(20, 200, "above-range tamb");
+}
+
+void testInvalidSavedTemperatureIsNormalizedBeforeConversion()
+{
+    domopool_Config config = pumpConfig();
+    config.metrics.saved_twater = std::numeric_limits<float>::quiet_NaN();
+    resetRelays();
+
+    setFilterState(config, 12);
+
+    expect(config.metrics.saved_twater == 14.0f,
+           "NaN saved_twater is replaced before float-to-int schedule conversion");
+
+    pumpPrefs.clear();
+    pumpPrefs.putFloat("saved_twater", std::numeric_limits<float>::infinity());
+    pumpInit(config, 1, 2, 3);
+    expect(config.metrics.saved_twater == 14.0f,
+           "non-finite persisted saved_twater is replaced during pump initialization");
+    pumpPrefs.clear();
 }
 
 void testValidTemperaturesKeepRequestedState()
@@ -336,6 +365,8 @@ int main()
     testPumpFullTimeSetsAllEntries();
     testInvalidWaterFailsClosed();
     testInvalidAmbientFailsClosed();
+    testNonFiniteAndOutOfRangeTemperaturesFailClosed();
+    testInvalidSavedTemperatureIsNormalizedBeforeConversion();
     testValidTemperaturesKeepRequestedState();
     testBrokenPressureStillFailsClosed();
     testForcedRelayWraparound();

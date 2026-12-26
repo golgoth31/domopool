@@ -88,12 +88,12 @@ Other table exemples:
 
 ## Verification
 
-With PlatformIO 6.2.0 installed, run the host tests and ESP32 build with:
+Verification requires PlatformIO 6.2.0, Bash, Python 3, and a C++17 compiler. Build the ESP32 target first so PlatformIO generates the `.pio` dependencies used by the runtime host runners, then run the host tests:
 
 ```sh
 cp src/config.h.sample src/config.h
-scripts/run_host_tests.sh
 pio run -e esp32dev
+scripts/run_host_tests.sh
 ```
 
 ### Residual hardware and design limits

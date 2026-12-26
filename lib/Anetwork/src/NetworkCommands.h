@@ -172,6 +172,7 @@ inline void processNetworkCommands(domopool_Config &config)
         {
             break;
         }
+        bool reloadConfiguration = true;
         switch (message.type)
         {
         case NetworkCommandType::RelayStart:
@@ -186,8 +187,10 @@ inline void processNetworkCommands(domopool_Config &config)
         case NetworkCommandType::ResetSensors:
             resetSensorsTempAddr(config);
             saveConfiguration(config);
+            reloadConfiguration = false;
             break;
         case NetworkCommandType::ResetAlarms:
+            reloadConfiguration = false;
             config.alarms = domopool_Alarms_init_default;
             config.alarms.has_ads1115 = true;
             config.alarms.has_mqtt = true;
@@ -231,6 +234,13 @@ inline void processNetworkCommands(domopool_Config &config)
             resetConfig();
             reboot();
             return;
+        }
+        // Setters persist to NVS. Reload immediately so a later full save in
+        // the same drain cannot overwrite their acknowledged values with a
+        // stale in-memory configuration.
+        if (reloadConfiguration && configNeedsReload())
+        {
+            pref2config(config);
         }
     }
 }

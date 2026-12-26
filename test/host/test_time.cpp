@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/time.h>
 
 SerialStub Serial;
 WireStub Wire;
@@ -15,6 +16,9 @@ time_t hostSystemTime = 0;
 time_t hostMakeTimeResult = 0;
 int hostMakeTimeCalls = 0;
 int hostSetTimeCalls = 0;
+int hostSetSystemTimeCalls = 0;
+long hostConfigTimeTimezone = 0;
+int hostConfigTimeDaylight = 0;
 tmElements_t hostLastMakeTime{};
 time_t (*hostSyncProvider)() = nullptr;
 
@@ -25,6 +29,17 @@ extern "C" time_t time(time_t *value)
         *value = hostSystemTime;
     }
     return hostSystemTime;
+}
+
+extern "C" int settimeofday(const struct timeval *value, const struct timezone *)
+{
+    if (value == nullptr)
+    {
+        return -1;
+    }
+    hostSystemTime = value->tv_sec;
+    ++hostSetSystemTimeCalls;
+    return 0;
 }
 
 void delay(unsigned long) {}
@@ -64,6 +79,9 @@ void resetHost()
     hostMakeTimeResult = 1700000000;
     hostMakeTimeCalls = 0;
     hostSetTimeCalls = 0;
+    hostSetSystemTimeCalls = 0;
+    hostConfigTimeTimezone = 0;
+    hostConfigTimeDaylight = 0;
     hostLastMakeTime = tmElements_t{};
     hostSyncProvider = nullptr;
     RTC = RtcDS3231<TwoWire>(Wire);
@@ -311,6 +329,39 @@ void testSetSquareWaveFailureSurvivesLaterInitialization()
            "SetSquareWavePin failure selects NTP after all initialization calls");
 }
 
+void testRtcOnlySynchronizesUtcWithTimezoneAndDst()
+{
+    resetHost();
+    setenv("TZ", "CET-1CEST,M3.5.0/2,M10.5.0/3", 1);
+    tzset();
+    domopool_Config config{};
+    config.network.ntp.timezone = 3600;
+    config.network.ntp.day_light = 3600;
+    RTC.dateTime = RtcDateTime(2024, 7, 3, 11, 46, 40);
+    hostMakeTimeResult = 123456;
+    char buffer[24];
+
+    initSystemTime(config, 35, 34);
+    formatCurrentTime(buffer, sizeof(buffer));
+
+    expect(!config.states.ntp && config.states.rtc,
+           "RTC-only regression has valid RTC and unavailable NTP");
+    expect(hostConfigTimeTimezone == 3600 && hostConfigTimeDaylight == 3600,
+           "RTC fallback retains the configured non-zero timezone and DST offsets");
+    expect(hostSetSystemTimeCalls == 1 && hostSystemTime == 1720000000,
+           "valid local RTC synchronizes the system clock to actual UTC across DST");
+    expect(hostSetTimeCalls == 1 && hostNow == 123456,
+           "RTC fallback still initializes the local TimeLib scheduling timebase");
+    expect(hostLastMakeTime.Year == 54 && hostLastMakeTime.Month == 7 &&
+               hostLastMakeTime.Day == 3 && hostLastMakeTime.Hour == 11 &&
+               hostLastMakeTime.Minute == 46 && hostLastMakeTime.Second == 40,
+           "UTC synchronization does not alter the local RTC fields used by TimeLib");
+    expect(std::strcmp(buffer, "2024-07-03T09:46:40Z") == 0,
+           "RTC-only MQTT timestamp is UTC rather than the unset epoch or local time");
+    unsetenv("TZ");
+    tzset();
+}
+
 void testFormatCurrentTimeUsesUtc()
 {
     resetHost();
@@ -364,6 +415,7 @@ int main()
     testOngoingNtpFailureAndRecoveryUpdateState();
     testEnable32kHzFailureSurvivesLaterInitialization();
     testSetSquareWaveFailureSurvivesLaterInitialization();
+    testRtcOnlySynchronizesUtcWithTimezoneAndDst();
     testFormatCurrentTimeUsesUtc();
     testFormatCurrentTimeIgnoresTimezoneAndDst();
 

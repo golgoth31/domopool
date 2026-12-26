@@ -5,9 +5,11 @@
 #include <SPIFFS.h>
 #include <WiFi.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -81,6 +83,9 @@ void saveConfiguration(domopool_Config &config)
   ++hostSaveConfigurationCalls;
   sideEffects.push_back("save:" + alarmState(config));
 }
+
+bool configNeedsReload() { return false; }
+void pref2config(domopool_Config &) {}
 
 bool stopRelay(const int8_t relay)
 {
@@ -272,6 +277,35 @@ std::string relayBody(domopool_Relay_states state,
   return encodeProto(message, domopool_Relay_fields);
 }
 
+domopool_AnalogSensor validAnalog()
+{
+  domopool_AnalogSensor analog = domopool_AnalogSensor_init_default;
+  analog.threshold = 123456;
+  analog.threshold_accuracy = 8;
+  analog.vmin = 500000;
+  analog.vmax = 4500000;
+  analog.v_accuracy = 1000000;
+  return analog;
+}
+
+domopool_Limits validLimits()
+{
+  domopool_Limits limits = domopool_Limits_init_default;
+  limits.wp_min = 200000;
+  limits.wp_max = 2000000;
+  limits.ph_min = 6.5f;
+  limits.ph_max = 8.0f;
+  limits.ch_min = 1.0f;
+  limits.ch_max = 4.0f;
+  limits.ch_temp_threshold_high = 15.0f;
+  limits.ch_temp_threshold_low = 14.0f;
+  limits.wp_0_derive = 10000;
+  limits.tw_min = 2.0f;
+  limits.tw_max = 30.0f;
+  limits.tamb_min = 0.0f;
+  return limits;
+}
+
 void expectStatus(const std::string &response, int status, const char *message)
 {
   const std::string prefix =
@@ -306,6 +340,97 @@ void expectEffects(const std::vector<std::string> &expected,
 }
 
 } // namespace
+
+int runValidationTest()
+{
+  domopool_Config config = domopool_Config_init_default;
+  config.network.allow_post = true;
+  config.network.mqtt.enabled = false;
+  startServer(config);
+  setOtaPassword("secret");
+
+  domopool_AnalogSensor analog = validAnalog();
+  analog.v_accuracy = 0;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               400, "zero protobuf v_accuracy was not rejected");
+  analog = validAnalog();
+  analog.v_accuracy = (1UL << 24) + 1;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               400, "out-of-range protobuf v_accuracy was not rejected");
+  analog = validAnalog();
+  analog.threshold_accuracy = 101;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               400, "out-of-range protobuf threshold accuracy was not rejected");
+  analog = validAnalog();
+  analog.vmin = 10;
+  analog.vmax = 9;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               400, "reversed protobuf pressure sensor range was not rejected");
+
+  domopool_Limits limits = validLimits();
+  limits.tamb_min = std::numeric_limits<float>::quiet_NaN();
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               400, "NaN protobuf tamb_min was not rejected");
+  limits = validLimits();
+  limits.ch_temp_threshold_high = std::numeric_limits<float>::infinity();
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               400, "infinite protobuf CH threshold was not rejected");
+  limits = validLimits();
+  limits.ph_min = 9;
+  limits.ph_max = 7;
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               400, "reversed protobuf pH limits were not rejected");
+  limits = validLimits();
+  limits.tw_min = 30;
+  limits.tw_max = 2;
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               400, "reversed protobuf water-temperature limits were not rejected");
+
+  analog = validAnalog();
+  analog.threshold = 2000000000UL;
+  expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
+               200, "supported 2,000,000,000 protobuf threshold was rejected");
+  limits = validLimits();
+  limits.wp_min = 2500000000UL;
+  limits.wp_max = 3000000000UL;
+  expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
+               200, "ordered protobuf limits above INT32_MAX were rejected");
+  handleNetwork(config);
+  require(hostLastWPThreshold == 2000000000UL && hostLastLimitsWpMin == 2500000000UL,
+          "valid wide protobuf values did not reach command application intact");
+  require(hostSetWPCalls == 1 && hostSetLimitsCalls == 1,
+          "invalid protobuf commands reached command application");
+  std::puts("OK: protobuf safety-boundary validation tests passed");
+  return 0;
+}
+
+int runPostPolicyTest()
+{
+  domopool_Config config = domopool_Config_init_default;
+  config.network.allow_post = false;
+  config.network.mqtt.enabled = false;
+  startServer(config);
+  setOtaPassword("secret");
+
+  expectStatus(post("/api/v1/alarms/reset"), 403,
+               "startup did not apply the disabled POST policy");
+  config.network.allow_post = true;
+  handleNetwork(config);
+  expectStatus(post("/api/v1/alarms/reset"), 200,
+               "policy change did not enable POST");
+  handleNetwork(config);
+  config.network.allow_post = false;
+  handleNetwork(config);
+  expectStatus(post("/api/v1/alarms/reset"), 403,
+               "policy change did not disable POST");
+  config.network.allow_post = true;
+  handleNetwork(config);
+  expectStatus(post("/api/v1/alarms/reset"), 200,
+               "second policy change did not re-enable POST");
+  handleNetwork(config);
+  std::puts("OK: startup and runtime POST policy tests passed");
+  return 0;
+}
 
 int runContinuousProducerTest()
 {
@@ -412,6 +537,14 @@ int main(int argc, char **argv)
     {
       return runContinuousProducerTest();
     }
+    if (mode == "--validation")
+    {
+      return runValidationTest();
+    }
+    if (mode == "--post-policy")
+    {
+      return runPostPolicyTest();
+    }
     if (mode == "--reboot-terminal")
     {
       return runTerminalCommandTest(false);
@@ -506,7 +639,7 @@ int main(int argc, char **argv)
   require(hostStopMqttCalls == 1, "queued MQTT disable did not run exactly once");
   sideEffects.clear();
 
-  domopool_AnalogSensor analog = domopool_AnalogSensor_init_default;
+  domopool_AnalogSensor analog = validAnalog();
   analog.threshold = 123456;
   expectStatus(post("/api/v1/wp/set", encodeProto(analog, domopool_AnalogSensor_fields)),
                200, "WP set was not accepted");
@@ -538,7 +671,7 @@ int main(int argc, char **argv)
           "queued ADC set did not retain its typed payload");
   sideEffects.clear();
 
-  domopool_Limits limits = domopool_Limits_init_default;
+  domopool_Limits limits = validLimits();
   limits.wp_min = 123456;
   expectStatus(post("/api/v1/limits/set", encodeProto(limits, domopool_Limits_fields)),
                200, "limits set was not accepted");

@@ -4,6 +4,8 @@
 
 extern bool hostGetLocalTimeResult;
 extern std::tm hostLocalTime;
+extern long hostConfigTimeTimezone;
+extern int hostConfigTimeDaylight;
 
 inline bool getLocalTime(std::tm *value)
 {
@@ -15,4 +17,8 @@ inline bool getLocalTime(std::tm *value)
     return true;
 }
 
-inline void configTime(long, int, const char *) {}
+inline void configTime(long timezone, int daylight, const char *)
+{
+    hostConfigTimeTimezone = timezone;
+    hostConfigTimeDaylight = daylight;
+}

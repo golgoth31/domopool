@@ -113,6 +113,11 @@ int main()
     expect(tft.draws.size() > before, "changing only sensors.wp.v_accuracy invalidates the display cache");
     expect(pressureText() == " 2.00 Bar", "pressure display is rescaled after changing only v_accuracy");
 
+    config.sensors.wp.v_accuracy = 0;
+    displaySensors(config);
+    expect(pressureText() == " invalid",
+           "zero v_accuracy never reaches the pressure-display divisor");
+
     if (failures == 0)
     {
         std::cout << "OK: display cache invalidation, pressure rescaling, and prefix checks passed\n";

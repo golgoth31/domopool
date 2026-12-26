@@ -104,6 +104,7 @@ PROTO_INCLUDES=(
   -I "$ROOT/test/host/network_upload_support"
   -I "$ROOT/test/host/network_http_support/anetwork_stubs"
   -I "$ROOT/lib/Anetwork/src"
+  -I "$ROOT/lib/Aconfig/src"
   -isystem "$BUILD_DIR/support"
   -isystem "$LIB_DIR/src"
   -isystem "$LIB_DIR/examples/arduino_emulator"

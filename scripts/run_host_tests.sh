@@ -29,10 +29,12 @@ run_pure_test test_protobuf_body \
 python3 test/host/check_network_route_guards.py
 python3 test/host/check_main_safety.py
 python3 test/host/check_config_ready.py
+python3 test/host/check_post_enabled.py
 
 # Every runtime runner uses a dedicated build directory, so these suites remain
 # repeatable and cannot collide in .cache even if started concurrently.
 test/host/run_sensor_pump_regression_tests.sh
+test/host/run_config_integration_test.sh
 test/host/run_time_regression_tests.sh
 test/host/run_display_cache_test.sh
 test/host/run_network_http_runtime_test.sh

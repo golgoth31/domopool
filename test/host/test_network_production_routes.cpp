@@ -242,6 +242,7 @@ int main() {
   domopool_AnalogSensor sensor = domopool_AnalogSensor_init_default;
   sensor.enabled = true;
   sensor.threshold = 123;
+  sensor.v_accuracy = 1000000;
   expectBasicChallenge(exchange(buildRequest(
       "POST", "/api/v1/wp/set", std::string(),
       encodeProto(sensor, domopool_AnalogSensor_fields),
@@ -257,6 +258,10 @@ int main() {
   domopool_Limits limits = domopool_Limits_init_default;
   limits.wp_min = 100;
   limits.wp_max = 900;
+  limits.ch_temp_threshold_high = 15;
+  limits.ch_temp_threshold_low = 14;
+  limits.tw_min = 2;
+  limits.tw_max = 30;
   expectBasicChallenge(exchange(buildRequest(
       "POST", "/api/v1/limits/set", std::string(),
       encodeProto(limits, domopool_Limits_fields),

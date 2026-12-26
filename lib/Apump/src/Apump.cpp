@@ -1,6 +1,7 @@
 #include "Apump.h"
 #include "PumpSafety.h"
 #include "MonotonicTime.h"
+#include "TemperatureSafety.h"
 #include <DallasTemperature.h>
 
 Preferences pumpPrefs;
@@ -99,6 +100,10 @@ void pumpInit(domopool_Config &config, int filterPin, int chPin, int phPin)
     }
 
     config.metrics.saved_twater = pumpPrefs.getFloat("saved_twater", 14);
+    if (isInvalidTemp(config.metrics.saved_twater))
+    {
+        config.metrics.saved_twater = 14;
+    }
 }
 
 void lightInit(int lightPin)
@@ -140,7 +145,11 @@ void setFilterState(domopool_Config &config, int hour)
     bool chOn = config.pump.force_ch;
     bool save_temp = false;
 
-    int tempWaterAbs = (int)config.metrics.saved_twater;
+    if (isInvalidTemp(config.metrics.saved_twater))
+    {
+        config.metrics.saved_twater = 14;
+    }
+    int tempWaterAbs = static_cast<int>(config.metrics.saved_twater);
     if (tempWaterAbs < 0)
     {
         tempWaterAbs = 0;
@@ -235,8 +244,7 @@ void setFilterState(domopool_Config &config, int hour)
         chOn = false;
     }
 
-    if (config.metrics.twater == DEVICE_DISCONNECTED_C ||
-        config.metrics.tamb == DEVICE_DISCONNECTED_C) {
+    if (isInvalidTemp(config.metrics.twater) || isInvalidTemp(config.metrics.tamb)) {
         fOn = false;
         chOn = false;
     }

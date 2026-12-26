@@ -335,6 +335,11 @@ void displaySensors(domopool_Config &config)
     }
 
     text = " ";
+    if (config.sensors.wp.v_accuracy == 0)
+    {
+        tft.drawString(" invalid", 180, 87, 1);
+        return;
+    }
     String wp = String((float)config.metrics.wp / (float)config.sensors.wp.v_accuracy, 2);
     text += wp.c_str();
     text += " Bar";

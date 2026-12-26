@@ -3,6 +3,9 @@
 #include "NetworkAuthorization.h"
 #include "NetworkCommands.h"
 #include "ProtobufBodyBuffer.h"
+#include <SafetyConfigValidation.h>
+
+#include <atomic>
 
 #ifdef HOST
 #include <FreeRTOS.h>
@@ -22,7 +25,7 @@ int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
 bool wifiEnabled = true;
 static const char *otaPassword = nullptr;
-static bool postEnabled = true;
+static std::atomic<bool> postEnabled{true};
 domopool_Config configSnapshot;
 static SemaphoreHandle_t configSnapshotMutex = nullptr;
 static unsigned long lastMqttReconnectMs = 0;
@@ -53,7 +56,8 @@ void setOtaPassword(const char *password)
 
 static bool authorizeRequest(AsyncWebServerRequest *request)
 {
-    return authorizeNetworkRequest(request, otaPassword, postEnabled);
+    return authorizeNetworkRequest(request, otaPassword,
+                                   postEnabled.load(std::memory_order_acquire));
 }
 
 static void sendNetworkCommandResponse(AsyncWebServerRequest *request, NetworkCommandType type,
@@ -401,6 +405,11 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
     {
         return;
     }
+    if (!validWpSensorConfig(sens))
+    {
+        request->send(400);
+        return;
+    }
     sendNetworkPayloadCommandResponse(request, NetworkCommandType::WpSet, sens);
 }
 
@@ -419,6 +428,11 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
     domopool_Limits limits = domopool_Limits_init_default;
     if (!readProtobufBody(request, data, len, index, total, domopool_Limits_fields, &limits))
     {
+        return;
+    }
+    if (!validSafetyLimits(limits))
+    {
+        request->send(400);
         return;
     }
     sendNetworkPayloadCommandResponse(request, NetworkCommandType::LimitsSet, limits);
@@ -504,7 +518,7 @@ void startServer(domopool_Config &config)
     }
     configSnapshot = config;
     xSemaphoreGive(configSnapshotMutex);
-    postEnabled = config.network.allow_post;
+    postEnabled.store(config.network.allow_post, std::memory_order_release);
     // Serving pages
     // root
     server.on(
@@ -1139,7 +1153,7 @@ void handleNetwork(domopool_Config &config)
 {
     processNetworkCommands(config);
     static char lastAppliedServer[sizeof(config.network.mqtt.server)] = "";
-    postEnabled = config.network.allow_post;
+    postEnabled.store(config.network.allow_post, std::memory_order_release);
     if (WiFi.isConnected())
     {
         ArduinoOTA.handle();
