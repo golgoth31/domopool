@@ -1,5 +1,3 @@
-#define LARGE_JSON_BUFFERS 1
-
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
@@ -24,8 +22,8 @@
 #ifndef DOMOPOOL_VERSION
 #define DOMOPOOL_VERSION dev
 #endif
-#define STR_EXPAND(tok) #tok
-#define STR(tok) STR_EXPAND(tok)
+#define DOMOPOOL_STR_EXPAND(tok) #tok
+#define DOMOPOOL_STR(tok) DOMOPOOL_STR_EXPAND(tok)
 bool checkIP(const char *ip);
 bool startNetwork(const char *ssid, const char *password, domopool_Config &config);
 void restartNetwork(const char *ssid, const char *password, domopool_Config &config);

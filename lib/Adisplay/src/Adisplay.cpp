@@ -78,9 +78,9 @@ int LINE_H2_YE;
 
 void Button_ACK_Tone(domopool_Config &config)
 {
-    ledcWriteTone(0, config.global.ack_tone);
+    ledcWriteTone(21, config.global.ack_tone);
     delay(config.global.ack_duration);
-    ledcWriteTone(0, 0);
+    ledcWriteTone(21, 0);
 }
 
 void initDisplay()
@@ -99,8 +99,7 @@ void initDisplay()
     String startup = "Domopool startup";
     displayProgressBarText(startup, TFT_CYAN);
 
-    ledcSetup(0, 1E5, 12);
-    ledcAttachPin(21, 0);
+    ledcAttach(21, 100000, 12);
 
     // First button line
     AUTO_X = BUTTON_BOX_X + 1;

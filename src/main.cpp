@@ -20,8 +20,8 @@
 #define phPin 32
 #define chPin 33
 #define lightPin 16
-#define SDA 26
-#define SCL 27
+#define PIN_SDA 26
+#define PIN_SCL 27
 #define pressure_adc_pin 3
 
 // ArduiTouch touch screen pins for TFT_espi
@@ -73,7 +73,7 @@ void setup(void)
     display2boot(F("[Sens] Starting..."), config);
 
     config.sensors.wp.adc_pin = pressure_adc_pin;
-    initializeADS115(config, ads, SDA, SCL);
+    initializeADS115(config, ads, PIN_SDA, PIN_SCL);
     // start ds18b20 sensors
     initializeDS18B20(config, tempSensors);
 
@@ -89,7 +89,7 @@ void setup(void)
 
     Serial.println(F("[Time] Setting time..."));
 
-    initSystemTime(config, SDA, SCL);
+    initSystemTime(config, PIN_SDA, PIN_SCL);
 
     Serial.print(F("[Time] Current time: "));
     Serial.println(printTime(true));
@@ -106,8 +106,16 @@ void setup(void)
     getDS18B20(config, tempSensors);
     sendTempsMqtt(config);
 
-    // Setting watchDog
-    esp_task_wdt_init(config.global.wdt_duration, true); // enable panic so ESP32 restarts
+    // Setting watchDog. Arduino already starts TWDT; timeout is milliseconds.
+    esp_task_wdt_config_t wdt_config = {
+        .timeout_ms = config.global.wdt_duration * 1000,
+        .idle_core_mask = (1 << portNUM_PROCESSORS) - 1,
+        .trigger_panic = true,
+    };
+    if (esp_task_wdt_reconfigure(&wdt_config) != ESP_OK)
+    {
+        esp_task_wdt_init(&wdt_config);
+    }
     esp_task_wdt_add(NULL);
 }
 
