@@ -10,6 +10,11 @@
 #include "Aconfig.h"
 #include "Asensors.h"
 
+bool hostSpiiffsNullOpen = false;
+int hostSpiiffsWriteMode = 0;
+int hostSpiiffsCloseCalls = 0;
+size_t hostSpiiffsWritten = 0;
+
 extern AsyncWebServer server;
 void startServer(domopool_Config &config);
 
@@ -189,7 +194,8 @@ int main() {
 
   // Upload callback guard on the production /ui/upload route.
   const std::string boundary = "hosttestboundary";
-  std::string uploadBody = multipartBody(boundary, "fw.bin", "firmware-data");
+  const std::string uploadData = "firmware-data";
+  std::string uploadBody = multipartBody(boundary, "fw.bin", uploadData);
   std::string uploadResponse = exchange(buildRequest(
       "POST", "/ui/upload", std::string(),
       uploadBody, "multipart/form-data; boundary=" + boundary));
@@ -306,6 +312,27 @@ int main() {
           "authenticated upload should succeed");
   require(hostSpiiffsOpenCalls == 1,
           "authenticated upload callback should open SPIFFS once");
+  require(hostSpiiffsWritten == uploadData.size(),
+          "authenticated upload should write all bytes to the in-memory file");
+  require(hostSpiiffsCloseCalls == 1,
+          "authenticated upload should close the in-memory file once");
+
+  // Keep a distinct open-failure case: null handles must never produce the
+  // authenticated success response above.
+  hostSpiiffsOpenCalls = 0;
+  hostSpiiffsCloseCalls = 0;
+  hostSpiiffsWritten = 0;
+  hostSpiiffsNullOpen = true;
+  std::string uploadOpenFailure = exchange(buildRequest(
+      "POST", "/ui/upload", basicHeader(),
+      uploadBody, "multipart/form-data; boundary=" + boundary));
+  require(startsWith(uploadOpenFailure, "HTTP/1.1 500 Internal Server Error\r\n"),
+          "null SPIFFS handle should return 500");
+  require(hostSpiiffsOpenCalls == 1,
+          "null-open upload should attempt one SPIFFS open");
+  require(hostSpiiffsWritten == 0,
+          "null SPIFFS handle must not write upload data");
+  hostSpiiffsNullOpen = false;
 
   std::printf("OK: production route callback authorization tests passed\n");
   return 0;
