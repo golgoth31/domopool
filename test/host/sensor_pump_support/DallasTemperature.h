@@ -21,10 +21,20 @@ public:
 
     float readings[3] = {DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C};
     int readIndex = 0;
+    uint8_t deviceCount = 0;
+    DeviceAddress deviceAddresses[3] = {};
 
     void begin(uint8_t * = nullptr, uint8_t = 0) {}
-    uint8_t getDeviceCount() { return 0; }
-    bool getAddress(uint8_t *, uint8_t) { return false; }
+    uint8_t getDeviceCount() { return deviceCount; }
+    bool getAddress(uint8_t *address, uint8_t index)
+    {
+        if (index >= deviceCount)
+        {
+            return false;
+        }
+        memcpy(address, deviceAddresses[index], 8);
+        return true;
+    }
     void setWaitForConversion(bool) {}
     void setResolution(uint8_t) {}
     request_t requestTemperatures() { return {true, 0}; }

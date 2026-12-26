@@ -139,7 +139,7 @@ void pref2config(domopool_Config &config)
         config.limits.wp_min = 200000;
         config.limits.wp_max = 2000000;
     }
-    if (config.limits.tw_min >= config.limits.tw_max)
+    if (!validTemperatureLimits(config.limits.tw_min, config.limits.tw_max))
     {
         config.limits.tw_min = 2;
         config.limits.tw_max = 30;

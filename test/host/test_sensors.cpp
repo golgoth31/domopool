@@ -9,6 +9,7 @@ WireStub Wire;
 
 extern uint8_t blankFilterStart;
 extern uint8_t blankMaxNumber;
+extern Preferences sensPrefs;
 
 float roundVal(float val, uint8_t factor);
 
@@ -38,6 +39,7 @@ domopool_Config pressureConfig()
     config.states.filter_on = true;
     config.alarms.wp_high = true;
     config.alarms.wp_low = true;
+    config.alarms.wp_value = 888;
     config.metrics.wp = 777;
     return config;
 }
@@ -57,6 +59,10 @@ void checkFailedPressureRead(const char *label, ADS1115 &ads, bool notStarted,
     expect(!config.alarms.wp_high, std::string(label) + ": failed read suppresses wp_high");
     expect(!config.alarms.wp_low, std::string(label) + ": failed read suppresses wp_low");
     expect(config.metrics.wp == 0, std::string(label) + ": failed read clears wp metric");
+    expect(config.metrics.wp_volt == UINT32_MAX,
+           std::string(label) + ": failed read invalidates stale wp_volt");
+    expect(config.alarms.wp_value == 0,
+           std::string(label) + ": failed read clears the published wp_value alarm");
 }
 
 domopool_Config temperatureConfig()
@@ -70,6 +76,9 @@ domopool_Config temperatureConfig()
     config.limits.tamb_min = 0;
     config.metrics.twater = 20;
     config.metrics.tamb = 20;
+    config.alarms.tw_frost = true;
+    config.alarms.tw_high = true;
+    config.alarms.tamb_frost = true;
     return config;
 }
 
@@ -88,12 +97,12 @@ void testFailedPressureReads()
     ADS1115 notConnected;
     notConnected.connected = false;
     notConnected.ready = true;
-    checkFailedPressureRead("not_connected", notConnected, false, 0, 0);
+    checkFailedPressureRead("not_connected", notConnected, false, 2000, 10);
 
     ADS1115 notStarted;
     notStarted.connected = true;
     notStarted.ready = true;
-    checkFailedPressureRead("not_started", notStarted, true, 0, 0);
+    checkFailedPressureRead("not_started", notStarted, true, 3000, 20);
 }
 
 void testValidPressureReadClearsBroken()
@@ -208,6 +217,75 @@ void testValidTwinFallbackRemainsValid()
     expect(!config.alarms.tw_frost && !config.alarms.tw_high,
            "valid twin fallback drives water alarms from fresh data");
 }
+
+void testInvalidTestInjectionsClearAlarmsAndNormalizeMetrics()
+{
+    struct InjectionCase
+    {
+        const char *label;
+        float water;
+        float ambient;
+        float expectedWater;
+        float expectedAmbient;
+    };
+    const InjectionCase cases[] = {
+        {"invalid injected water", DEVICE_DISCONNECTED_C, 20,
+         DEVICE_DISCONNECTED_C, 20},
+        {"invalid injected ambient", 20, DEVICE_DISCONNECTED_C,
+         20, DEVICE_DISCONNECTED_C},
+        {"invalid injected water and ambient", 85, DEVICE_FAULT_OPEN_C,
+         DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C},
+    };
+
+    for (const InjectionCase &testCase : cases)
+    {
+        domopool_Config config = temperatureConfig();
+        config.tests.enabled = true;
+        config.tests.twater = testCase.water;
+        config.tests.tamb = testCase.ambient;
+        DallasTemperature sensors;
+
+        getDS18B20(config, sensors);
+
+        expect(config.metrics.twater == testCase.expectedWater,
+               std::string(testCase.label) + ": twater is normalized");
+        expect(config.metrics.tamb == testCase.expectedAmbient,
+               std::string(testCase.label) + ": tamb is normalized");
+        expect(!config.alarms.tw_frost && !config.alarms.tw_high &&
+                   !config.alarms.tamb_frost,
+               std::string(testCase.label) + ": preloaded temperature alarms clear");
+        expect(sensors.readIndex == 0,
+               std::string(testCase.label) + ": test injection bypasses physical reads");
+    }
+}
+
+void testRegistrationStoresMaximumRealisticAddressInProtobuf()
+{
+    const uint8_t address[8] = {40, 255, 255, 255, 255, 255, 255, 255};
+    const char expected[] = "40.255.255.255.255.255.255.255";
+    sensPrefs.clear();
+    for (uint8_t i = 0; i < 8; ++i)
+    {
+        char key[12];
+        std::snprintf(key, sizeof(key), "twout%u", i);
+        sensPrefs.putUChar(key, address[i]);
+    }
+
+    DallasTemperature sensors;
+    sensors.deviceCount = 1;
+    memcpy(sensors.deviceAddresses[0], address, sizeof(address));
+    domopool_Config config{};
+
+    registerDevices(config, sensors);
+
+    expect(config.sensors.twout.init,
+           "registration initializes twout for a known maximum-length DS18B20 address");
+    expect(strcmp(config.sensors.twout.addr, expected) == 0,
+           "registration stores the exact address in the real protobuf destination");
+    expect(strlen(config.sensors.twout.addr) + 1 == sizeof(config.sensors.twout.addr),
+           "maximum realistic DS18B20 address exactly fills the protobuf destination");
+    sensPrefs.clear();
+}
 } // namespace
 
 int main()
@@ -220,6 +298,8 @@ int main()
     testInvalidAmbientReadingInvalidatesMetricAndAlarm();
     testInvalidTwinDoesNotLeaveStaleWater();
     testValidTwinFallbackRemainsValid();
+    testInvalidTestInjectionsClearAlarmsAndNormalizeMetrics();
+    testRegistrationStoresMaximumRealisticAddressInProtobuf();
 
     if (failures != 0)
     {

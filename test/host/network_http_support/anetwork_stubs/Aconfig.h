@@ -21,6 +21,9 @@ extern int hostSetADCCalls;
 extern int hostSetLimitsCalls;
 extern int hostResetSensorsTempAddrCalls;
 
+extern size_t hostSerializeJsonWritten;
+extern const char *hostSerializeJsonPayload;
+
 size_t serializeJson(JsonDocument &, char *, size_t);
 void formatCurrentTime(char *buf, size_t len);
 

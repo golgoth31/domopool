@@ -61,7 +61,8 @@ using PinStatus = uint8_t;
 #define DEC 10
 #define HEX 16
 
-inline unsigned long millis() { return 0; }
+inline unsigned long hostMillis = 0;
+inline unsigned long millis() { return hostMillis; }
 inline unsigned long micros() { return 0; }
 inline void delay(unsigned long) {}
 inline long random(long max) { return max > 0 ? 0 : 0; }

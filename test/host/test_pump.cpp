@@ -12,6 +12,7 @@ extern int pumpChRelayPin;
 namespace {
 int failures = 0;
 int relayStates[64];
+int relayWriteCounts[64];
 
 void expect(bool condition, const std::string &message)
 {
@@ -22,11 +23,12 @@ void expect(bool condition, const std::string &message)
     }
 }
 
-void resetRelays()
+void resetRelays(int initialState = HIGH)
 {
-    for (int &state : relayStates)
+    for (int pin = 0; pin < 64; ++pin)
     {
-        state = HIGH;
+        relayStates[pin] = initialState;
+        relayWriteCounts[pin] = 0;
     }
     pumpFilterRelayPin = 1;
     pumpChRelayPin = 2;
@@ -54,7 +56,7 @@ void checkInvalidTemperature(float water, float ambient, const char *label)
     config.metrics.tamb = ambient;
     config.states.filter_on = true;
     config.states.ch_on = true;
-    resetRelays();
+    resetRelays(LOW);
 
     setFilterState(config, 12);
 
@@ -62,6 +64,10 @@ void checkInvalidTemperature(float water, float ambient, const char *label)
     expect(!config.states.ch_on, std::string(label) + ": chlorinator fails closed");
     expect(relayStates[pumpFilterRelayPin] == HIGH, std::string(label) + ": filter relay is off");
     expect(relayStates[pumpChRelayPin] == HIGH, std::string(label) + ": chlorinator relay is off");
+    expect(relayWriteCounts[pumpFilterRelayPin] == 1,
+           std::string(label) + ": filter relay receives one physical LOW-to-HIGH write");
+    expect(relayWriteCounts[pumpChRelayPin] == 1,
+           std::string(label) + ": chlorinator relay receives one physical LOW-to-HIGH write");
 }
 
 void testInvalidWaterFailsClosed()
@@ -96,18 +102,26 @@ void testBrokenPressureStillFailsClosed()
     config.alarms.wp_broken = true;
     config.states.filter_on = true;
     config.states.ch_on = true;
-    resetRelays();
+    resetRelays(LOW);
 
     setFilterState(config, 12);
 
     expect(!config.states.filter_on && !config.states.ch_on,
            "broken pressure retains the existing fail-closed behavior");
+    expect(relayStates[pumpFilterRelayPin] == HIGH && relayWriteCounts[pumpFilterRelayPin] == 1,
+           "broken pressure physically switches the filter relay from LOW to HIGH");
+    expect(relayStates[pumpChRelayPin] == HIGH && relayWriteCounts[pumpChRelayPin] == 1,
+           "broken pressure physically switches the chlorinator relay from LOW to HIGH");
 }
 } // namespace
 
 unsigned long now() { return 0; }
 void pinMode(int, int) {}
-void digitalWrite(int pin, int value) { relayStates[pin] = value; }
+void digitalWrite(int pin, int value)
+{
+    relayStates[pin] = value;
+    relayWriteCounts[pin]++;
+}
 void delay(unsigned long) {}
 void unsetForceCheck() {}
 bool stopRelay(const int8_t) { return true; }

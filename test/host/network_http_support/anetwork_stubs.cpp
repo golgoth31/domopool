@@ -32,7 +32,15 @@ int hostSetADCCalls = 0;
 int hostSetLimitsCalls = 0;
 int hostResetSensorsTempAddrCalls = 0;
 
-size_t serializeJson(JsonDocument &, char *, size_t) { return 0; }
+size_t hostSerializeJsonWritten = 2;
+const char *hostSerializeJsonPayload = "{}";
+
+size_t serializeJson(JsonDocument &, char *output, size_t capacity) {
+  if (capacity != 0) {
+    std::snprintf(output, capacity, "%s", hostSerializeJsonPayload);
+  }
+  return hostSerializeJsonWritten;
+}
 void formatCurrentTime(char *, size_t) {}
 
 void saveConfiguration(domopool_Config &) { ++hostSaveConfigurationCalls; }

@@ -972,8 +972,13 @@ static bool publishMqtt(JsonDocument &doc, const char *topic, char *output, size
 
 void sendMetricsMqtt(domopool_Config &config)
 {
-    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    if (!config.network.mqtt.enabled)
     {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.metrics = true;
         return;
     }
     static unsigned long lastMetricsMs = 0;
@@ -992,8 +997,13 @@ void sendMetricsMqtt(domopool_Config &config)
 
 void sendStatesMqtt(domopool_Config &config)
 {
-    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    if (!config.network.mqtt.enabled)
     {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.states = true;
         return;
     }
     static char lastPayload[384] = "";
@@ -1019,8 +1029,13 @@ void sendStatesMqtt(domopool_Config &config)
 
 void sendAlarmsMqtt(domopool_Config &config)
 {
-    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    if (!config.network.mqtt.enabled)
     {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.alarms = true;
         return;
     }
     static char lastPayload[512] = "";
@@ -1046,8 +1061,13 @@ void sendAlarmsMqtt(domopool_Config &config)
 
 void sendTempsMqtt(domopool_Config &config)
 {
-    if (!config.network.mqtt.enabled || !mqttClient.connected())
+    if (!config.network.mqtt.enabled)
     {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.temps = true;
         return;
     }
     JsonDocument doc;

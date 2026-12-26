@@ -149,3 +149,10 @@ compile_proto_cxx "$ROOT/test/host/test_network_production_routes.cpp" \
 c++ "${CXXFLAGS[@]}" "${COMMON_OBJECTS[@]}" "${PROTO_OBJECTS[@]}" \
   "$ROUTES_TEST_OBJECT" -o "$BUILD_DIR/test_network_production_routes"
 "$BUILD_DIR/test_network_production_routes"
+
+MQTT_TEST_OBJECT="$BUILD_DIR/obj/test_mqtt_runtime.o"
+compile_proto_cxx "$ROOT/test/host/test_mqtt_runtime.cpp" \
+  "$MQTT_TEST_OBJECT" -Wall -Wextra -Werror
+c++ "${CXXFLAGS[@]}" "${COMMON_OBJECTS[@]}" "${PROTO_OBJECTS[@]}" \
+  "$MQTT_TEST_OBJECT" -o "$BUILD_DIR/test_mqtt_runtime"
+"$BUILD_DIR/test_mqtt_runtime"

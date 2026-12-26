@@ -5,6 +5,10 @@
 
 Preferences sensPrefs;
 
+// domopool-proto stores wp_volt as uint32, so use an explicit invalid sentinel
+// rather than NaN when no fresh pressure voltage is available.
+constexpr uint32_t INVALID_WP_VOLT = UINT32_MAX;
+
 const char *twout = "twout";
 const char *twin = "twin";
 const char *tamb = "tamb";
@@ -404,7 +408,9 @@ void getWP(domopool_Config &config, ADS1115 &ads)
         config.alarms.wp_broken = true;
         config.alarms.wp_high = false;
         config.alarms.wp_low = false;
+        config.alarms.wp_value = 0;
         config.metrics.wp = 0;
+        config.metrics.wp_volt = INVALID_WP_VOLT;
         return;
     }
 
