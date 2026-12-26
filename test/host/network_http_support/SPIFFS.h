@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -89,13 +90,22 @@ public:
     return openFile(path.c_str(), mode);
   }
 
+  bool exists(const char *path) const {
+    return files.find(path) != files.end();
+  }
+  bool exists(const String &path) const { return exists(path.c_str()); }
+
   bool rename(const char *from, const char *to) {
     ++hostSpiiffsRenameCalls;
     lastRenameFrom = from;
     lastRenameTo = to;
     if (!renameResult) return false;
+    if (renameFilter && !renameFilter(lastRenameFrom, lastRenameTo)) {
+      return false;
+    }
     auto source = files.find(from);
     if (source == files.end()) return false;
+    if (files.find(to) != files.end()) return false;
     files[to] = source->second;
     files.erase(source);
     return true;
@@ -121,6 +131,7 @@ public:
     lastRemovePath.clear();
     renameResult = true;
     removeResult = true;
+    renameFilter = nullptr;
   }
 
   void seedFile(const std::string &path, const std::string &contents) {
@@ -147,6 +158,7 @@ public:
   std::string lastRemovePath;
   bool renameResult = true;
   bool removeResult = true;
+  std::function<bool(const std::string &, const std::string &)> renameFilter;
 
 private:
   File openFile(const char *path, const char *mode) {

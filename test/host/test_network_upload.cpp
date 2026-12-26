@@ -167,6 +167,69 @@ int main() {
   require(SPIFFS.fileCount() == 0, "null open should leave no file behind");
 
   const std::string previous = "previous-good-file";
+  const std::string replacement = "replacement-firmware-data";
+  resetFile();
+  SPIFFS.seedFile("/fw.bin", previous);
+  response = exchange(multipartBody("fw.bin", replacement));
+  require(statusCode(response) == 200, "replacement upload should return 200");
+  require(SPIFFS.fileContents("/fw.bin") == replacement,
+          "replacement upload should install the new destination");
+  require(hostSpiiffsRenameCalls == 2,
+          "replacement upload should back up the old destination and rename the new one");
+  require(hostSpiiffsRemoveCalls == 1,
+          "replacement upload should remove its backup on success");
+  require(SPIFFS.fileCount() == 1,
+          "replacement upload should leave only the new destination");
+
+  resetFile();
+  SPIFFS.seedFile("/fw.bin", previous);
+  SPIFFS.renameFilter = [](const std::string &from, const std::string &) {
+    return from.find(".tmp") == std::string::npos;
+  };
+  response = exchange(multipartBody("fw.bin", replacement));
+  require(statusCode(response) == 500,
+          "failed destination rename should return 500");
+  require(hostSpiiffsRenameCalls == 3,
+          "failed destination rename should back up, fail, and restore");
+  require(SPIFFS.fileContents("/fw.bin") == previous,
+          "failed destination rename should restore the original destination");
+  require(hostSpiiffsRemoveCalls == 1,
+          "failed destination rename should remove the temporary upload");
+  require(SPIFFS.fileCount() == 1,
+          "failed destination rename should leave only the restored destination");
+
+  resetFile();
+  SPIFFS.seedFile("/fw.bin", previous);
+  int failedRenameAttempts = 0;
+  SPIFFS.renameFilter = [&failedRenameAttempts](const std::string &,
+                                               const std::string &) {
+    ++failedRenameAttempts;
+    return failedRenameAttempts != 2 && failedRenameAttempts != 3;
+  };
+  AsyncClient *abortClient = new AsyncClient();
+  std::shared_ptr<AsyncWebServerRequest> aborted =
+      AsyncWebServerRequest::create(&server, abortClient);
+  require(static_cast<bool>(aborted), "abort request factory returned null");
+  std::string abortRaw = buildRequest(multipartBody("fw.bin", replacement));
+  abortClient->feed(abortRaw.data(), abortRaw.size());
+  std::string abortResponse = abortClient->output();
+  require(statusCode(abortResponse) == 500,
+          "failed rollback should return 500 before disconnect");
+  require(!SPIFFS.hasFile("/fw.bin") && SPIFFS.fileCount() == 1,
+          "failed rollback should leave the original in its backup path");
+  require(hostSpiiffsRemoveCalls == 1,
+          "failed rollback should clean the temporary upload");
+  SPIFFS.renameFilter = nullptr;
+  abortClient->close();
+  hostSpiiffsCloseCallsBeforeReset = hostSpiiffsCloseCalls;
+  aborted.reset();
+  require(SPIFFS.fileContents("/fw.bin") == previous,
+          "disconnect after backup creation should restore the original destination");
+  require(SPIFFS.fileCount() == 1,
+          "disconnect after backup creation should remove backup and temporary artifacts");
+  require(hostSpiiffsRemoveCalls == 1,
+          "disconnect rollback should not leave temporary artifacts to remove");
+
   resetFile();
   SPIFFS.seedFile("/fw.bin", previous);
   response = exchange(multipartBody("fw.bin", ""));
@@ -288,6 +351,15 @@ int main() {
   direct.reset();
   require(hostSpiiffsCloseCallsBeforeReset == 1,
           "overflow should close its temporary file before request reset");
+
+  resetFile();
+  SPIFFS.seedFile("/from.bin", "from");
+  SPIFFS.seedFile("/to.bin", "to");
+  require(!SPIFFS.rename("/from.bin", "/to.bin"),
+          "host SPIFFS must report a rename conflict for an existing destination");
+  require(SPIFFS.fileContents("/from.bin") == "from" &&
+              SPIFFS.fileContents("/to.bin") == "to",
+          "conflicting rename must leave both files unchanged");
 
   if (failures == 0) {
     std::printf("OK: production upload validation runtime tests passed\n");

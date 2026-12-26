@@ -42,13 +42,63 @@ struct UiUploadState
 {
     bool finished;
     bool failed;
+    bool backupCreated;
     char temporaryPath[64];
+    char backupPath[64];
     char destinationPath[257];
 };
 
 static UiUploadState *uiUploadState(AsyncWebServerRequest *request)
 {
     return static_cast<UiUploadState *>(request->_tempObject);
+}
+
+static void rollbackUiUploadBackup(UiUploadState *state)
+{
+    if (state == nullptr || !state->backupCreated || state->finished)
+    {
+        return;
+    }
+    if (SPIFFS.rename(state->backupPath, state->destinationPath))
+    {
+        state->backupCreated = false;
+    }
+}
+
+static void discardUiUploadBackup(UiUploadState *state)
+{
+    if (state == nullptr || !state->backupCreated)
+    {
+        return;
+    }
+    if (SPIFFS.remove(state->backupPath))
+    {
+        state->backupCreated = false;
+    }
+}
+
+static void cleanupUiUploadArtifacts(UiUploadState *state)
+{
+    if (state == nullptr)
+    {
+        return;
+    }
+    if (state->temporaryPath[0] != '\0')
+    {
+        SPIFFS.remove(state->temporaryPath);
+        state->temporaryPath[0] = '\0';
+    }
+    if (state->backupCreated)
+    {
+        if (state->finished)
+        {
+            discardUiUploadBackup(state);
+        }
+        else
+        {
+            rollbackUiUploadBackup(state);
+        }
+    }
 }
 
 static void failUiUpload(AsyncWebServerRequest *request, UiUploadState *state, int status)
@@ -60,11 +110,7 @@ static void failUiUpload(AsyncWebServerRequest *request, UiUploadState *state, i
     if (state != nullptr)
     {
         state->failed = true;
-        if (state->temporaryPath[0] != '\0')
-        {
-            SPIFFS.remove(state->temporaryPath);
-            state->temporaryPath[0] = '\0';
-        }
+        cleanupUiUploadArtifacts(state);
     }
     request->send(status);
 }
@@ -78,10 +124,7 @@ static void cleanupUiUpload(AsyncWebServerRequest *request)
     }
     if (state != nullptr)
     {
-        if (state->temporaryPath[0] != '\0')
-        {
-            SPIFFS.remove(state->temporaryPath);
-        }
+        cleanupUiUploadArtifacts(state);
         free(state);
         request->_tempObject = nullptr;
     }
@@ -124,6 +167,8 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
         request->onDisconnect([request]()
                               { cleanupUiUpload(request); });
         snprintf(state->temporaryPath, sizeof(state->temporaryPath), "/.upload-%p.tmp",
+                 static_cast<void *>(state));
+        snprintf(state->backupPath, sizeof(state->backupPath), "/.upload-%p.bak",
                  static_cast<void *>(state));
         snprintf(state->destinationPath, sizeof(state->destinationPath), "/%s", filename.c_str());
         Serial.println("UploadStart: " + filename);
@@ -172,6 +217,15 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
         }
         Serial.println("UploadEnd: " + filename + ",size: " + index + len);
         request->_tempFile.close();
+        if (SPIFFS.exists(state->destinationPath))
+        {
+            if (!SPIFFS.rename(state->destinationPath, state->backupPath))
+            {
+                failUiUpload(request, state, 500);
+                return;
+            }
+            state->backupCreated = true;
+        }
         if (!SPIFFS.rename(state->temporaryPath, state->destinationPath))
         {
             failUiUpload(request, state, 500);
@@ -179,6 +233,7 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
         }
         state->temporaryPath[0] = '\0';
         state->finished = true;
+        discardUiUploadBackup(state);
         request->send(200);
     }
 }
