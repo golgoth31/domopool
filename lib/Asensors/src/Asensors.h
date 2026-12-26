@@ -8,7 +8,7 @@
 
 #ifndef __ASENSORS_H_UNDEFINED__
 #define __ASENSORS_H_UNDEFINED__
-bool checkAddress(DeviceAddress deviceAddress, String temp);
+bool checkAddress(DeviceAddress deviceAddress, const char *temp);
 void registerDevices(domopool_Config &config, DallasTemperature &tempSensors);
 float roundTemp(float temp);
 void resetSensorsTempAddr(domopool_Config &config);

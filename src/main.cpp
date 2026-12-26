@@ -130,7 +130,12 @@ void loop(void)
     if ((millis() - lastReadingTime) >= 2000)
     {
 
-        pref2config(config);
+        static unsigned long lastPrefReload = 0;
+        if (configNeedsReload() || (millis() - lastPrefReload) >= 30000)
+        {
+            pref2config(config);
+            lastPrefReload = millis();
+        }
         setLightState(config);
 
         getWP(config, ads);

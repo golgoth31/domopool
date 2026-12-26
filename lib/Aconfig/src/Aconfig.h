@@ -16,6 +16,8 @@ void toggleRelayAuto(domopool_Config &config);
 void setPumpTime(const int8_t p);
 void unsetRelayAuto();
 void pref2config(domopool_Config &config);
+void markConfigDirty();
+bool configNeedsReload();
 void config2pref(domopool_Config &config);
 void unsetForceCheck();
 void setForceCheck();
