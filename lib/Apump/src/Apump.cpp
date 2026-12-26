@@ -1,6 +1,11 @@
 #include "Apump.h"
 #include "PumpSafety.h"
+#include "../../Atime/src/MonotonicTime.h"
 #include <DallasTemperature.h>
+
+#ifndef ARDUINO
+static unsigned long millis() { return now(); }
+#endif
 
 Preferences pumpPrefs;
 // const int8_t chWaitThreshold = 72;
@@ -10,7 +15,7 @@ uint16_t toff;
 bool phInject = false;
 bool phOn = false;
 
-time_t timestamp;
+uint32_t phStartedMs;
 int pumpFilterRelayPin;
 int pumpPhRelayPin;
 int pumpChRelayPin;
@@ -278,11 +283,14 @@ void setFilterState(domopool_Config &config, int hour)
 
     if (config.pump.force_filter && config.pump.force_duration != 0)
     {
-        uint diff_time = now() - config.pump.force_start_time;
-        uint duration_sec = 60 * config.pump.force_duration;
-        Serial.print("[pump] Force pump for ");
-        Serial.print(duration_sec - diff_time);
-        Serial.println("s");
+        uint32_t diff_time = elapsedMilliseconds(millis(), config.pump.force_start_time) / 1000;
+        uint32_t duration_sec = 60 * config.pump.force_duration;
+        if (diff_time < duration_sec)
+        {
+            Serial.print("[pump] Force pump for ");
+            Serial.print(duration_sec - diff_time);
+            Serial.println("s");
+        }
         if (diff_time >= duration_sec)
         {
             Serial.println("[pump] Stopping forced with duration");
@@ -304,35 +312,33 @@ void setPhState(domopool_Config &config)
     {
         ton = 120;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 50% of 10m if ph val is under threshold+0.30
     else if ((config.metrics.ph <= (config.sensors.ph.threshold + 0.30)) && !(phInject))
     {
         ton = 300;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 75% of 10m if ph val is under threshold+0.45
     else if ((config.metrics.ph <= (config.sensors.ph.threshold + 0.45)) && !(phInject))
     {
         ton = 450;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 100% of 10m if ph val is over threshold+0.45
     else if ((config.metrics.ph > (config.sensors.ph.threshold + 0.45)) && !(phInject))
     {
         ton = 600;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
 
     if (phInject)
     {
-        time_t curTimestamp;
-        time(&curTimestamp);
-        int deltaTime = curTimestamp - timestamp;
+        uint32_t deltaTime = elapsedMilliseconds(millis(), phStartedMs) / 1000;
         if (deltaTime < ton)
         {
             phOn = true;

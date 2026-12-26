@@ -13,6 +13,11 @@ int main() {
     assert(nonzeroFactor(256, 10) == 10);
     assert(nonzeroFactor(257, 10) == 10);
     assert(nonzeroFactor(std::numeric_limits<int16_t>::max(), 10) == 10);
+    assert(normalizeForceDuration(-1) == 0);
+    assert(normalizeForceDuration(0) == 0);
+    assert(normalizeForceDuration(INT16_MAX) == INT16_MAX);
+    assert(normalizeForceDuration(static_cast<int32_t>(INT16_MAX) + 1) == INT16_MAX);
+    assert(normalizeForceDuration(INT32_MAX) == INT16_MAX);
     assert(!validPressureLimits(200000, 200000));
     assert(validPressureLimits(200000, 2000000));
 

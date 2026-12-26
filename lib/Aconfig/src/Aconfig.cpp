@@ -116,7 +116,7 @@ void pref2config(domopool_Config &config)
     config.states.automatic = config.pump.automatic;
     config.pump.recover = prefs.getBool("recover", false);
     config.pump.force_check = prefs.getBool("forceCheck", false);
-    config.pump.force_duration = prefs.getShort("forceDuration", 0);
+    config.pump.force_duration = normalizeForceDuration(prefs.getShort("forceDuration", 0));
     config.pump.force_start_time = prefs.getUInt("forceStartTime", 0);
 
     config.limits.ch_min = prefs.getFloat("ch_min", 0);
@@ -283,6 +283,10 @@ void initConfigData(domopool_Config &config)
     config.states.startup = true;
     config.states.filter_on = false;
     config.states.ph_on = false;
+    config.pump.force_duration = 0;
+    config.pump.force_start_time = 0;
+    prefs.putShort("forceDuration", 0);
+    prefs.putUInt("forceStartTime", 0);
     prefs.putBool("reboot", false);
     config.alarms.reboot = false;
 }
@@ -359,8 +363,11 @@ bool startRelay(const int8_t p, uint32_t duration)
         return false;
         break;
     }
-    prefs.putShort("forceDuration", duration);
-    prefs.putUInt("forceStartTime", now());
+    const int32_t boundedDuration = duration > static_cast<uint32_t>(INT32_MAX)
+                                        ? INT32_MAX
+                                        : static_cast<int32_t>(duration);
+    prefs.putShort("forceDuration", normalizeForceDuration(boundedDuration));
+    prefs.putUInt("forceStartTime", millis());
     return true;
 }
 
