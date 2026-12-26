@@ -88,5 +88,7 @@ dkms.conf
 # End of https://www.gitignore.io/api/c,c++,code,platformio
 
 config.h
+compile_commands.json
+.cache/
 *.sch-bak
 *.pcb-bak

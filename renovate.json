@@ -2,5 +2,61 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "customDatasources": {
+    "pio-platform": {
+      "description": "PlatformIO Platform Registry",
+      "defaultRegistryUrlTemplate": "https://api.registry.platformio.org/v3/packages/{{packageName}}",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$map($.versions, function($v) { { \"version\": $v.name, \"releaseTimestamp\": $v.released_at } })], \"homepage\": $encodeUrl($join([\"https://registry.platformio.org/\",$.type,\"/\",$.owner.username,\"/\",$.name])) }"
+      ]
+    },
+    "pio-library": {
+      "description": "PlatformIO Library Registry",
+      "defaultRegistryUrlTemplate": "https://api.registry.platformio.org/v3/packages/{{packageName}}",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$map($.versions, function($v) { { \"version\": $v.name, \"releaseTimestamp\": $v.released_at } })], \"homepage\": $encodeUrl($join([\"https://registry.platformio.org/\",$.type,\"/\",$.owner.username,\"/\",$.name])) }"
+      ]
+    }
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "PlatformIO platform packages in platformio.ini",
+      "managerFilePatterns": ["/^platformio\\.ini$/"],
+      "matchStrings": [
+        "(?:^|\\n)[ \\t]*platform[ \\t]*=[ \\t]*(?<depName>[A-Za-z0-9_./-]+)@(?:\\^|~)?(?<currentValue>[A-Za-z0-9_.+-]+)"
+      ],
+      "datasourceTemplate": "custom.pio-platform",
+      "packageNameTemplate": "{{replace '/' '/platform/' depName}}",
+      "versioningTemplate": "loose",
+      "depTypeTemplate": "pio-platform"
+    },
+    {
+      "customType": "regex",
+      "description": "PlatformIO library packages in platformio.ini",
+      "managerFilePatterns": ["/^platformio\\.ini$/"],
+      "matchStrings": [
+        "(?:^|\\n)[ \\t]*(?<depName>[A-Za-z0-9_.-]+/[A-Za-z0-9_.+-]+)[ \\t]*@[ \\t]*(?:\\^|~)?(?<currentValue>[A-Za-z0-9_.+-]+)"
+      ],
+      "datasourceTemplate": "custom.pio-library",
+      "packageNameTemplate": "{{replace '/' '/library/' depName}}",
+      "versioningTemplate": "loose",
+      "depTypeTemplate": "pio-library"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group PlatformIO platform updates",
+      "matchDepTypes": ["pio-platform"],
+      "groupName": "PlatformIO platform"
+    },
+    {
+      "description": "Group PlatformIO library updates",
+      "matchDepTypes": ["pio-library"],
+      "groupName": "PlatformIO libraries"
+    }
   ]
 }
