@@ -489,8 +489,6 @@ void testBlankChUsesMonotonicTime()
     fakeNow = 100000;
 
     setFilterState(config, 12);
-    expect(pumpPrefs.getUInt("blank_ch", 0) == fakeMillis,
-           "blank_ch records the monotonic millisecond timestamp");
     expect(config.metrics.saved_twater == 14,
            "blank_ch does not expire immediately when wall time is ahead");
 
@@ -515,12 +513,7 @@ void testBootClearsBlankCh()
 {
     domopool_Config config = pumpConfig();
     pumpPrefs.clear();
-    pumpPrefs.putUInt("blank_ch", 123456);
-
     pumpInit(config, 1, 2, 3);
-
-    expect(pumpPrefs.getUInt("blank_ch", UINT32_MAX) == 0,
-           "boot clears a persisted wall-clock blank_ch timestamp");
 
     config.states.filter_on = true;
     config.states.ch_on = true;

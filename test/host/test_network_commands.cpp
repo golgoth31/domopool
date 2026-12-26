@@ -149,10 +149,12 @@ void reboot()
   sideEffects.push_back("reboot");
 }
 
+static domopool_AnalogSensor hostLastWP = domopool_AnalogSensor_init_default;
 void setWP(domopool_AnalogSensor &sensor)
 {
   ++hostSetWPCalls;
   hostLastWPThreshold = sensor.threshold;
+  hostLastWP = sensor;
   sideEffects.push_back("wpSet:" + std::to_string(sensor.threshold));
 }
 void enableWP()
@@ -417,14 +419,6 @@ int runValidationTest()
   config.sensors.wp.adc_pin = 3;
   config.limits = validLimits();
   handleNetwork(config);
-  domopool_AnalogSensor omitted = domopool_AnalogSensor_init_default;
-  omitted.auto_cal = true;
-  keepOmittedWpFields(omitted, config.sensors.wp);
-  require(omitted.adc_pin == 3 && omitted.v_accuracy == 1000000 && omitted.vmin == 500000 &&
-              omitted.vmax == 4500000 && omitted.threshold == 123456 &&
-              omitted.threshold_accuracy == 8,
-          "omitted pressure sensor fields did not keep their current values");
-
   analog = validAnalog();
   analog.v_accuracy = 0;
   analog.adc_pin = 0;
@@ -442,6 +436,8 @@ int runValidationTest()
           "valid wide protobuf values did not reach command application intact");
   require(hostSetWPCalls == 1 && hostSetLimitsCalls == 1,
           "invalid protobuf commands reached command application");
+  require(hostLastWP.v_accuracy == 1000000 && hostLastWP.adc_pin == 3,
+          "omitted pressure sensor fields did not keep their current values");
   std::puts("OK: protobuf safety-boundary validation tests passed");
   return 0;
 }

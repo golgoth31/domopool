@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include <vector>
+
 #define DEVICE_DISCONNECTED_C -127
 #define DEVICE_FAULT_OPEN_C -254
 #define DEVICE_FAULT_SHORTGND_C -253
@@ -30,6 +32,7 @@ public:
     bool recoverOnRetry = false;
     float recoveredReading = 0;
     int requests = 0;
+    std::vector<float> retried;
     int begins = 0;
     float readings[3] = {DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C, DEVICE_DISCONNECTED_C};
     int readIndex = 0;
@@ -52,13 +55,13 @@ public:
     request_t requestTemperatures()
     {
         ++requests;
-        if (!readByAddress && readIndex > 0)
+        // A second conversion only re-reads the failed probes, in the same order.
+        retried.clear();
+        for (int i = 0; !readByAddress && i < readIndex; ++i)
         {
-            // A retry reads the same probe again.
-            --readIndex;
-            if (recoverOnRetry)
+            if (readings[i] == DEVICE_DISCONNECTED_C)
             {
-                readings[readIndex] = recoveredReading;
+                retried.push_back(recoverOnRetry ? recoveredReading : readings[i]);
             }
         }
         return {true, 0};
@@ -76,6 +79,12 @@ public:
                 }
             }
             return DEVICE_DISCONNECTED_C;
+        }
+        if (!retried.empty())
+        {
+            const float again = retried.front();
+            retried.erase(retried.begin());
+            return again;
         }
         float reading = readings[readIndex];
         readIndex++;

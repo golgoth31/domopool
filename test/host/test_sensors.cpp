@@ -319,6 +319,12 @@ void testFailedProbeIsRetriedOnce()
     expect(config.metrics.twater == 21 && config.metrics.tamb == 10,
            "one failed bus transaction is repaired by a second conversion");
     expect(sensors.requests == 2, "a repaired probe costs a single extra conversion");
+
+    config = temperatureConfig();
+    config.sensors.twin.enabled = true;
+    DallasTemperature dead;
+    getDS18B20(config, dead);
+    expect(dead.requests == 2, "all failed probes share one extra conversion");
 }
 
 void testResetRegistersProbesAgain()

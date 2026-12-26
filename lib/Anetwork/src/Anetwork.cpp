@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef HOST
@@ -23,7 +24,6 @@ AsyncWebServer server(80);
 IPAddress MQTTServer;
 const char *localIP;
 byte mac[] = {0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED};
-int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
 bool wifiEnabled = true;
 static const char *otaPassword = nullptr;
@@ -63,18 +63,10 @@ static bool authorizeRequest(AsyncWebServerRequest *request)
                                    postEnabled.load(std::memory_order_acquire));
 }
 
-static void sendNetworkCommandResponse(AsyncWebServerRequest *request, NetworkCommandType type,
-                                       int8_t relay = 0, uint32_t duration = 0)
+template <typename... Args>
+static void sendNetworkCommandResponse(AsyncWebServerRequest *request, Args &&...args)
 {
-    request->send(enqueueNetworkCommand(type, relay, duration) ? 200 : 503);
-}
-
-template <typename Payload>
-static void sendNetworkPayloadCommandResponse(AsyncWebServerRequest *request,
-                                              NetworkCommandType type,
-                                              const Payload &payload)
-{
-    request->send(enqueueNetworkCommand(type, payload) ? 200 : 503);
+    request->send(enqueueNetworkCommand(std::forward<Args>(args)...) ? 200 : 503);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -241,12 +233,7 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
     }
 
     UiUploadState *state = uiUploadState(request);
-    if (index == 0 && state != nullptr)
-    {
-        failUiUpload(request, state, 400);
-        return;
-    }
-    if (state != nullptr && (state->finished || state->failed))
+    if (state != nullptr && (index == 0 || state->finished || state->failed))
     {
         failUiUpload(request, state, 400);
         return;
@@ -308,7 +295,7 @@ void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t inde
     }
     if (final)
     {
-        if (state == nullptr || !request->_tempFile)
+        if (!request->_tempFile)
         {
             failUiUpload(request, state, 500);
             return;
@@ -459,7 +446,7 @@ void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
         return;
     }
 
-    sendNetworkPayloadCommandResponse(request, NetworkCommandType::PumpTime, pump.timing);
+    sendNetworkCommandResponse(request, NetworkCommandType::PumpTime, pump.timing);
 }
 
 void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -469,7 +456,7 @@ void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
     {
         return;
     }
-    sendNetworkPayloadCommandResponse(request, NetworkCommandType::MqttSet, mqtt);
+    sendNetworkCommandResponse(request, NetworkCommandType::MqttSet, mqtt);
 }
 
 // Current settings, used to fill the fields that a client omitted.
@@ -505,13 +492,16 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
     {
         return;
     }
-    keepOmittedWpFields(sens, current);
-    if (!validWpSensorConfig(sens))
+    // Validate the merged result, but queue the request as received: the main
+    // loop merges it with the settings left by the commands queued before it.
+    domopool_AnalogSensor merged = sens;
+    keepOmittedWpFields(merged, current);
+    if (!validWpSensorConfig(merged))
     {
         request->send(400);
         return;
     }
-    sendNetworkPayloadCommandResponse(request, NetworkCommandType::WpSet, sens);
+    sendNetworkCommandResponse(request, NetworkCommandType::WpSet, sens);
 }
 
 void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -521,7 +511,7 @@ void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, si
     {
         return;
     }
-    sendNetworkPayloadCommandResponse(request, NetworkCommandType::AdcSet, sens);
+    sendNetworkCommandResponse(request, NetworkCommandType::AdcSet, sens);
 }
 
 void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -536,13 +526,14 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
     {
         return;
     }
-    keepOmittedLimits(limits, current);
-    if (!validSafetyLimits(limits))
+    domopool_Limits merged = limits;
+    keepOmittedLimits(merged, current);
+    if (!validSafetyLimits(merged))
     {
         request->send(400);
         return;
     }
-    sendNetworkPayloadCommandResponse(request, NetworkCommandType::LimitsSet, limits);
+    sendNetworkCommandResponse(request, NetworkCommandType::LimitsSet, limits);
 }
 
 bool checkIP(const char *ip)
@@ -615,6 +606,53 @@ void startOTA()
                      server.begin(); });
 
     ArduinoOTA.begin();
+}
+
+// Both helpers authorize every callback, so a route cannot forget to.
+static void onCommandPost(const char *path, NetworkCommandType type)
+{
+    server.on(
+        path,
+        HTTP_POST,
+        [type](AsyncWebServerRequest *request)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            sendNetworkCommandResponse(request, type);
+        });
+}
+
+static void onProtobufPost(const char *path, ArBodyHandlerFunction handler)
+{
+    server.on(
+        path,
+        HTTP_POST,
+        [](AsyncWebServerRequest *request)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
+        },
+        NULL,
+        [handler](AsyncWebServerRequest *request,
+                  uint8_t *data,
+                  size_t len,
+                  size_t index,
+                  size_t total)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            handler(request, data, len, index, total);
+        });
 }
 
 void startServer(domopool_Config &config)
@@ -730,273 +768,21 @@ void startServer(domopool_Config &config)
         });
 
     // api
-    // relay
-    server.on(
-        "/api/v1/relay",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handleBodyRelay(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/auto/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::AutoDisable);
-        });
-
-    // pump time
-    server.on(
-        "/api/v1/pump/time",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handlePumpTime(request, data, len, index, total);
-        });
-
-    // mqtt
-    server.on(
-        "/api/v1/mqtt/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handleBodyMqtt(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/mqtt/enable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::MqttEnable);
-        });
-    server.on(
-        "/api/v1/mqtt/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::MqttDisable);
-        });
-
-    // sensors
-    server.on(
-        "/api/v1/sensors/reset",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::ResetSensors);
-        });
-
-    // alarms
-    server.on(
-        "/api/v1/alarms/reset",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::ResetAlarms);
-        });
-
-    // water pressure
-    server.on(
-        "/api/v1/wp/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handleBodyAnalogSensor(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/wp/enable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::WpEnable);
-        });
-    server.on(
-        "/api/v1/wp/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::WpDisable);
-        });
-
-    // adc
-    server.on(
-        "/api/v1/adc/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handleBodyADC(request, data, len, index, total);
-        });
-
-    // limits
-    server.on(
-        "/api/v1/limits/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            handleBodyLimits(request, data, len, index, total);
-        });
-
-    // reboot
-    server.on(
-        "/api/v1/reboot",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::Reboot);
-        });
+    onProtobufPost("/api/v1/relay", handleBodyRelay);
+    onCommandPost("/api/v1/auto/disable", NetworkCommandType::AutoDisable);
+    onProtobufPost("/api/v1/pump/time", handlePumpTime);
+    onProtobufPost("/api/v1/mqtt/set", handleBodyMqtt);
+    onCommandPost("/api/v1/mqtt/enable", NetworkCommandType::MqttEnable);
+    onCommandPost("/api/v1/mqtt/disable", NetworkCommandType::MqttDisable);
+    onCommandPost("/api/v1/sensors/reset", NetworkCommandType::ResetSensors);
+    onCommandPost("/api/v1/alarms/reset", NetworkCommandType::ResetAlarms);
+    onProtobufPost("/api/v1/wp/set", handleBodyAnalogSensor);
+    onCommandPost("/api/v1/wp/enable", NetworkCommandType::WpEnable);
+    onCommandPost("/api/v1/wp/disable", NetworkCommandType::WpDisable);
+    onProtobufPost("/api/v1/adc/set", handleBodyADC);
+    onProtobufPost("/api/v1/limits/set", handleBodyLimits);
+    onCommandPost("/api/v1/reboot", NetworkCommandType::Reboot);
+    onCommandPost("/api/v1/config/reset", NetworkCommandType::ResetConfig);
 
     // config
     server.on(
@@ -1033,17 +819,6 @@ void startServer(domopool_Config &config)
                 printf("Encoding failed: %s\n", PB_GET_ERROR(&pb_stream));
                 request->send(500);
             }
-        });
-    server.on(
-        "/api/v1/config/reset",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (!authorizeRequest(request))
-            {
-                return;
-            }
-            sendNetworkCommandResponse(request, NetworkCommandType::ResetConfig);
         });
 
     server.onNotFound(
@@ -1125,18 +900,9 @@ void restartNetwork(const char *ssid, const char *password, domopool_Config &con
     config.states.net_active = startNetwork(ssid, password, config);
 }
 
-static bool publishMqtt(JsonDocument &doc, const char *topic, char *output, size_t capacity)
+static bool serializeMqtt(JsonDocument &doc, char *output, size_t capacity)
 {
-    const size_t written = serializeJson(doc, output, capacity);
-    if (!jsonFitsBuffer(written, capacity))
-    {
-        return false;
-    }
-    if (!mqttClient.connected())
-    {
-        return false;
-    }
-    return mqttClient.publish(topic, output);
+    return jsonFitsBuffer(serializeJson(doc, output, capacity), capacity);
 }
 
 void sendMetricsMqtt(domopool_Config &config)
@@ -1161,7 +927,8 @@ void sendMetricsMqtt(domopool_Config &config)
     JsonDocument doc;
     metrics2doc(config, doc);
     char output[512];
-    config.alarms.mqtt.metrics = !publishMqtt(doc, "domopool/metrics", output, sizeof(output));
+    config.alarms.mqtt.metrics = !serializeMqtt(doc, output, sizeof(output)) ||
+        !mqttClient.publish("domopool/metrics", output);
 }
 
 void sendStatesMqtt(domopool_Config &config)
@@ -1180,8 +947,7 @@ void sendStatesMqtt(domopool_Config &config)
     JsonDocument doc;
     states2doc(config, doc);
     char output[384];
-    const size_t written = serializeJson(doc, output, sizeof(output));
-    if (!jsonFitsBuffer(written, sizeof(output)))
+    if (!serializeMqtt(doc, output, sizeof(output)))
     {
         config.alarms.mqtt.states = true;
         return;
@@ -1193,7 +959,7 @@ void sendStatesMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    config.alarms.mqtt.states = !publishMqtt(doc, "domopool/states", output, sizeof(output));
+    config.alarms.mqtt.states = !mqttClient.publish("domopool/states", output);
 }
 
 void sendAlarmsMqtt(domopool_Config &config)
@@ -1212,8 +978,7 @@ void sendAlarmsMqtt(domopool_Config &config)
     JsonDocument doc;
     alarms2doc(config, doc);
     char output[512];
-    const size_t written = serializeJson(doc, output, sizeof(output));
-    if (!jsonFitsBuffer(written, sizeof(output)))
+    if (!serializeMqtt(doc, output, sizeof(output)))
     {
         config.alarms.mqtt.alarms = true;
         return;
@@ -1225,7 +990,7 @@ void sendAlarmsMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    config.alarms.mqtt.alarms = !publishMqtt(doc, "domopool/alarms", output, sizeof(output));
+    config.alarms.mqtt.alarms = !mqttClient.publish("domopool/alarms", output);
 }
 
 void sendTempsMqtt(domopool_Config &config)
@@ -1242,7 +1007,8 @@ void sendTempsMqtt(domopool_Config &config)
     JsonDocument doc;
     temps2doc(config, doc);
     char output[256];
-    config.alarms.mqtt.temps = !publishMqtt(doc, "domopool/temps", output, sizeof(output));
+    config.alarms.mqtt.temps = !serializeMqtt(doc, output, sizeof(output)) ||
+        !mqttClient.publish("domopool/temps", output);
 }
 
 void reconnect()

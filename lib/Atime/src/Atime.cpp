@@ -7,8 +7,7 @@
 
 tm timedata;
 RtcDateTime rdt;
-static domopool_Config *rtcConfig = nullptr;
-static domopool_Config *ntpConfig = nullptr;
+static domopool_Config *timeConfig = nullptr;
 
 // The system clock can also be set from the RTC, so a readable clock does not
 // prove that NTP answered. Only the SNTP client sets this flag, from its task.
@@ -99,15 +98,15 @@ time_t getNTPTime()
 {
     if (!readNtpTime(&timedata))
     {
-        if (ntpConfig != nullptr)
+        if (timeConfig != nullptr)
         {
-            ntpConfig->states.ntp = false;
+            timeConfig->states.ntp = false;
         }
         return 0;
     }
-    if (ntpConfig != nullptr)
+    if (timeConfig != nullptr)
     {
-        ntpConfig->states.ntp = true;
+        timeConfig->states.ntp = true;
     }
     tmElements_t tmElem;
     tmElem.Day = timedata.tm_mday;
@@ -152,27 +151,27 @@ time_t getRTCTime()
     rdt = RTC.GetDateTime();
     if (RTC.LastError() != 0)
     {
-        if (rtcConfig != nullptr)
+        if (timeConfig != nullptr)
         {
-            rtcConfig->states.rtc = false;
-            rtcConfig->alarms.rtc = true;
+            timeConfig->states.rtc = false;
+            timeConfig->alarms.rtc = true;
         }
-        return ntpSynced.load() ? getNTPTime() : 0;
+        return getNTPTime();
     }
     // After a power loss with a dead battery the module answers, but with a reset
     // date. It stays usable: the next NTP synchronisation writes it again.
     if (!RTC.IsDateTimeValid())
     {
-        if (rtcConfig != nullptr)
+        if (timeConfig != nullptr)
         {
-            rtcConfig->alarms.rtc = true;
+            timeConfig->alarms.rtc = true;
         }
-        return ntpSynced.load() ? getNTPTime() : 0;
+        return getNTPTime();
     }
-    if (rtcConfig != nullptr)
+    if (timeConfig != nullptr)
     {
-        rtcConfig->states.rtc = true;
-        rtcConfig->alarms.rtc = false;
+        timeConfig->states.rtc = true;
+        timeConfig->alarms.rtc = false;
     }
     tmElements_t tmElem;
     tmElem.Day = rdt.Day();
@@ -216,8 +215,7 @@ String getCurrentTimeAsString()
 
 void initSystemTime(domopool_Config &config, int sda, int scl)
 {
-    rtcConfig = &config;
-    ntpConfig = &config;
+    timeConfig = &config;
     ntpSynced.store(false);
     sntp_set_time_sync_notification_cb(onNtpSync);
     configTime(

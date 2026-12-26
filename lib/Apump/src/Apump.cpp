@@ -14,6 +14,7 @@ bool phOn = false;
 
 uint32_t phStartedMs;
 static bool blankChValid = false;
+static uint32_t blankChStartMs = 0;
 // Set when a safety condition overrode the schedule, so that the schedule is
 // evaluated again on the next pass instead of at the next hour change.
 static bool scheduleRecheck = false;
@@ -91,10 +92,7 @@ void pumpInit(domopool_Config &config, int filterPin, int chPin, int phPin)
     pumpChRelayPin = chPin;
 
     pumpPrefs.begin("pump");
-    // A persisted wall-clock timestamp cannot be compared with millis() after
-    // reboot. Clear both the old value and its validity at boot.
     blankChValid = false;
-    pumpPrefs.putUInt("blank_ch", 0);
     config.metrics.over_ch_t_high_duration = pumpPrefs.getShort("chDuration", 0);
     if (config.metrics.over_ch_t_high_duration >= 10000) // more then 1 year, seems the data have never been initialized correctly
     {
@@ -256,7 +254,7 @@ void setFilterState(domopool_Config &config, int hour)
         }
         else
         {
-            pumpPrefs.putUInt("blank_ch", millis());
+            blankChStartMs = millis();
             blankChValid = true;
         }
     }
@@ -288,7 +286,7 @@ void setFilterState(domopool_Config &config, int hour)
         if (waterValid &&
             (save_temp ||
              (blankChValid &&
-              elapsedMilliseconds(millis(), pumpPrefs.getUInt("blank_ch", 0)) / 1000 > 1800)))
+              elapsedMilliseconds(millis(), blankChStartMs) / 1000 > 1800)))
         {
             config.metrics.saved_twater = config.metrics.twater;
             save_temp = true;

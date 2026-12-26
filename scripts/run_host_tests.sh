@@ -30,16 +30,33 @@ python3 test/host/check_network_route_guards.py
 python3 test/host/check_config_ready.py
 python3 test/host/check_post_enabled.py
 
-# Every runtime runner uses a dedicated build directory, so these suites remain
-# repeatable and cannot collide in .cache even if started concurrently.
-test/host/run_sensor_pump_regression_tests.sh
-test/host/run_config_integration_test.sh
-test/host/run_time_regression_tests.sh
-test/host/run_display_cache_test.sh
-test/host/run_network_http_runtime_test.sh
-test/host/run_network_commands_test.sh
-test/host/run_network_snapshot_test.sh
-test/host/run_network_upload_test.sh
-test/host/run_protobuf_runtime_test.sh
-test/host/run_network_ota_fs_ip_test.sh
-test/host/run_infos_runtime_test.sh
+# Every runtime runner uses a dedicated build directory, so they can run
+# concurrently. Output is kept per suite and printed in order.
+LOG_DIR=.cache/host_test_logs
+rm -rf "$LOG_DIR"
+mkdir -p "$LOG_DIR"
+SUITES=(
+  run_protobuf_runtime_test
+  run_sensor_pump_regression_tests
+  run_config_integration_test
+  run_time_regression_tests
+  run_display_cache_test
+  run_network_http_runtime_test
+  run_network_commands_test
+  run_network_snapshot_test
+  run_network_upload_test
+  run_network_ota_fs_ip_test
+  run_infos_runtime_test
+)
+status=0
+printf '%s\n' "${SUITES[@]}" | xargs -P "${HOST_TEST_JOBS:-4}" -I '{}' \
+  sh -c 'if "test/host/$1.sh" >"$2/$1.log" 2>&1; then :; else echo "$1" >>"$2/failed"; exit 1; fi' \
+  _ '{}' "$LOG_DIR" || status=1
+for suite in "${SUITES[@]}"; do
+  cat "$LOG_DIR/$suite.log" || status=1
+done
+if [[ -f "$LOG_DIR/failed" ]]; then
+  sed 's/^/FAIL: suite /' "$LOG_DIR/failed" >&2
+  status=1
+fi
+exit "$status"

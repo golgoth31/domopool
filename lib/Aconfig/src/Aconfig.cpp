@@ -176,11 +176,7 @@ void pref2config(domopool_Config &config)
         prefs.getShort("ph_t_accuracy", 0), 0);
     config.sensors.ph.vmin = normalizeUint32Float(prefs.getFloat("ph_vmin", 0), 0);
     config.sensors.ph.vmax = normalizeUint32Float(prefs.getFloat("ph_vmax", 0), 0);
-    if (config.sensors.ph.vmin > config.sensors.ph.vmax)
-    {
-        config.sensors.ph.vmin = 0;
-        config.sensors.ph.vmax = 0;
-    }
+    normalizePhSensorConfig(config.sensors.ph);
     config.sensors.ph.adc_pin = prefs.getShort("ph_adc_pin", 2);
     config.sensors.ph.precision_factor = nonzeroFactor(prefs.getShort("ph_prec_fact", 100), 100);
     config.sensors.ph.auto_cal = prefs.getBool("ph_auto_cal", true);
@@ -192,21 +188,17 @@ void pref2config(domopool_Config &config)
         prefs.getShort("ch_t_accuracy", 0), 0);
     config.sensors.ch.vmin = normalizeUint32Float(prefs.getFloat("ch_vmin", 0), 0);
     config.sensors.ch.vmax = normalizeUint32Float(prefs.getFloat("ch_vmax", 0), 0);
-    if (config.sensors.ch.vmin > config.sensors.ch.vmax)
-    {
-        config.sensors.ch.vmin = 0;
-        config.sensors.ch.vmax = 0;
-    }
+    normalizeChSensorConfig(config.sensors.ch);
     config.sensors.ch.adc_pin = prefs.getShort("ch_adc_pin", 1);
     config.sensors.ch.precision_factor = nonzeroFactor(prefs.getShort("ch_prec_fact", 100), 100);
     config.sensors.ch.auto_cal = prefs.getBool("ch_auto_cal", true);
 
     config.sensors.wp.enabled = prefs.getBool("wp_enabled", false);
-    config.sensors.wp.threshold = prefs.getUInt("wp_threshold", 500000);
+    config.sensors.wp.threshold = prefs.getUInt("wp_threshold", DEFAULT_WP_VMIN);
     config.sensors.wp.threshold_accuracy = normalizePressureAccuracy(
-        prefs.getShort("wp_t_accuracy", 8), 8);
-    config.sensors.wp.vmin = prefs.getUInt("wp_vmin", 500000);
-    config.sensors.wp.vmax = prefs.getUInt("wp_vmax", 4500000);
+        prefs.getShort("wp_t_accuracy", DEFAULT_WP_ACCURACY), DEFAULT_WP_ACCURACY);
+    config.sensors.wp.vmin = prefs.getUInt("wp_vmin", DEFAULT_WP_VMIN);
+    config.sensors.wp.vmax = prefs.getUInt("wp_vmax", DEFAULT_WP_VMAX);
     config.sensors.wp.v_accuracy = prefs.getUInt("v_accuracy", DEFAULT_V_ACCURACY);
     config.sensors.wp.adc_pin = prefs.getShort("wp_adc_pin", DEFAULT_WP_ADC_PIN);
     normalizeWpSensorConfig(config.sensors.wp);
@@ -240,15 +232,15 @@ void pref2config(domopool_Config &config)
     config.limits.ch_max = prefs.getFloat("ch_max", 0);
     config.limits.ph_min = prefs.getFloat("ph_min", 0);
     config.limits.ph_max = prefs.getFloat("ph_max", 0);
-    config.limits.wp_min = prefs.getUInt("wp_min", 200000);
-    config.limits.wp_max = prefs.getUInt("wp_max", 2000000);
-    config.limits.ch_temp_threshold_high = prefs.getFloat("ch_t_high", 15);
-    config.limits.ch_temp_threshold_low = prefs.getFloat("ch_t_low", 14);
+    config.limits.wp_min = prefs.getUInt("wp_min", DEFAULT_WP_MIN);
+    config.limits.wp_max = prefs.getUInt("wp_max", DEFAULT_WP_MAX);
+    config.limits.ch_temp_threshold_high = prefs.getFloat("ch_t_high", DEFAULT_CH_TEMP_HIGH);
+    config.limits.ch_temp_threshold_low = prefs.getFloat("ch_t_low", DEFAULT_CH_TEMP_LOW);
     config.limits.ch_wait_before_allow = prefs.getShort("ch_wait_allow", 24);
     config.limits.ch_wait_before_deny = prefs.getShort("ch_wait_deny", 24);
     config.limits.wp_0_derive = prefs.getUInt("wp_0_derive", DEFAULT_WP_0_DERIVE);
-    config.limits.tw_min = prefs.getFloat("tw_min", 2);
-    config.limits.tw_max = prefs.getFloat("tw_max", 30);
+    config.limits.tw_min = prefs.getFloat("tw_min", DEFAULT_TW_MIN);
+    config.limits.tw_max = prefs.getFloat("tw_max", DEFAULT_TW_MAX);
     config.limits.tamb_min = prefs.getFloat("tamb_min", 0);
 
     normalizeSafetyLimits(config.limits);
@@ -315,28 +307,8 @@ void loadDefaultConfig(domopool_Config &config)
 void config2pref(domopool_Config &config)
 {
     markConfigDirty();
-    if (config.sensors.ph.threshold > 14)
-    {
-        config.sensors.ph.threshold = 7;
-    }
-    config.sensors.ph.threshold_accuracy = normalizePressureAccuracy(
-        config.sensors.ph.threshold_accuracy, 0);
-    if (config.sensors.ph.vmin > config.sensors.ph.vmax)
-    {
-        config.sensors.ph.vmin = 0;
-        config.sensors.ph.vmax = 0;
-    }
-    if (config.sensors.ch.threshold > static_cast<uint32_t>(MAX_CH_CONFIG_VALUE))
-    {
-        config.sensors.ch.threshold = 0;
-    }
-    config.sensors.ch.threshold_accuracy = normalizePressureAccuracy(
-        config.sensors.ch.threshold_accuracy, 0);
-    if (config.sensors.ch.vmin > config.sensors.ch.vmax)
-    {
-        config.sensors.ch.vmin = 0;
-        config.sensors.ch.vmax = 0;
-    }
+    normalizePhSensorConfig(config.sensors.ph);
+    normalizeChSensorConfig(config.sensors.ch);
     normalizeWpSensorConfig(config.sensors.wp);
     normalizeSafetyLimits(config.limits);
     store.putBool("dhcp", config.network.dhcp);
@@ -648,16 +620,7 @@ void disableWP()
 void setPH(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
-    if (analog.threshold > 14)
-    {
-        analog.threshold = 7;
-    }
-    analog.threshold_accuracy = normalizePressureAccuracy(analog.threshold_accuracy, 0);
-    if (analog.vmin > analog.vmax)
-    {
-        analog.vmin = 0;
-        analog.vmax = 0;
-    }
+    normalizePhSensorConfig(analog);
     store.putFloat("ph_threshold", analog.threshold);
     store.putShort("ph_t_accuracy", analog.threshold_accuracy);
     store.putShort("ph_adc_pin", analog.adc_pin);
@@ -681,16 +644,7 @@ void disablePH()
 void setCH(domopool_AnalogSensor &analog)
 {
     markConfigDirty();
-    if (analog.threshold > static_cast<uint32_t>(MAX_CH_CONFIG_VALUE))
-    {
-        analog.threshold = 0;
-    }
-    analog.threshold_accuracy = normalizePressureAccuracy(analog.threshold_accuracy, 0);
-    if (analog.vmin > analog.vmax)
-    {
-        analog.vmin = 0;
-        analog.vmax = 0;
-    }
+    normalizeChSensorConfig(analog);
     store.putFloat("ch_threshold", analog.threshold);
     store.putShort("ch_t_accuracy", analog.threshold_accuracy);
     store.putShort("ch_adc_pin", analog.adc_pin);

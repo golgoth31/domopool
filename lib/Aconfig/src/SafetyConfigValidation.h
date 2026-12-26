@@ -33,14 +33,32 @@ inline bool validWpSensorConfig(const domopool_AnalogSensor &sensor) {
 
 inline void normalizeWpSensorConfig(domopool_AnalogSensor &sensor) {
     sensor.v_accuracy = normalizeVAccuracy(sensor.v_accuracy);
-    sensor.threshold_accuracy = normalizePressureAccuracy(sensor.threshold_accuracy, 8);
+    sensor.threshold_accuracy = normalizePressureAccuracy(sensor.threshold_accuracy, DEFAULT_WP_ACCURACY);
     if (sensor.adc_pin > MAX_ADC_PIN) {
         sensor.adc_pin = DEFAULT_WP_ADC_PIN;
     }
     if (sensor.vmin > sensor.vmax) {
-        sensor.vmin = 500000;
-        sensor.vmax = 4500000;
+        sensor.vmin = DEFAULT_WP_VMIN;
+        sensor.vmax = DEFAULT_WP_VMAX;
     }
+}
+
+inline void normalizeProbeConfig(domopool_AnalogSensor &sensor, uint32_t maxThreshold,
+                                 uint32_t defaultThreshold) {
+    if (sensor.threshold > maxThreshold) sensor.threshold = defaultThreshold;
+    sensor.threshold_accuracy = normalizePressureAccuracy(sensor.threshold_accuracy, 0);
+    if (sensor.vmin > sensor.vmax) {
+        sensor.vmin = 0;
+        sensor.vmax = 0;
+    }
+}
+
+inline void normalizePhSensorConfig(domopool_AnalogSensor &sensor) {
+    normalizeProbeConfig(sensor, 14, 7);
+}
+
+inline void normalizeChSensorConfig(domopool_AnalogSensor &sensor) {
+    normalizeProbeConfig(sensor, static_cast<uint32_t>(MAX_CH_CONFIG_VALUE), 0);
 }
 
 inline bool validSafetyLimits(const domopool_Limits &limits) {
@@ -56,8 +74,8 @@ inline bool validSafetyLimits(const domopool_Limits &limits) {
 
 inline void normalizeSafetyLimits(domopool_Limits &limits) {
     if (!validPressureLimits(limits.wp_min, limits.wp_max)) {
-        limits.wp_min = 200000;
-        limits.wp_max = 2000000;
+        limits.wp_min = DEFAULT_WP_MIN;
+        limits.wp_max = DEFAULT_WP_MAX;
     }
     if (limits.wp_0_derive == 0) {
         limits.wp_0_derive = DEFAULT_WP_0_DERIVE;
@@ -72,12 +90,12 @@ inline void normalizeSafetyLimits(domopool_Limits &limits) {
     }
     if (!validChTemperatureLimits(limits.ch_temp_threshold_low,
                                   limits.ch_temp_threshold_high)) {
-        limits.ch_temp_threshold_low = 14;
-        limits.ch_temp_threshold_high = 15;
+        limits.ch_temp_threshold_low = DEFAULT_CH_TEMP_LOW;
+        limits.ch_temp_threshold_high = DEFAULT_CH_TEMP_HIGH;
     }
     if (!validTemperatureLimits(limits.tw_min, limits.tw_max)) {
-        limits.tw_min = 2;
-        limits.tw_max = 30;
+        limits.tw_min = DEFAULT_TW_MIN;
+        limits.tw_max = DEFAULT_TW_MAX;
     }
     if (!validTemperatureValue(limits.tamb_min)) {
         limits.tamb_min = 0;

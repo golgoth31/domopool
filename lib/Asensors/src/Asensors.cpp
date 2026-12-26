@@ -30,18 +30,41 @@ static void sensorPrefKey(char *key, size_t len, const char *temp, uint8_t index
     snprintf(key, len, "%s%u", temp, index);
 }
 
-bool checkAddress(DeviceAddress deviceAddress, const char *temp)
+static void loadProbeAddress(const char *name, uint8_t *address)
 {
-    bool ret = true;
     char key[12];
     for (uint8_t i = 0; i < 8; i++)
     {
-        sensorPrefKey(key, sizeof(key), temp, i);
-        if (sensPrefs.getUChar(key, 0) != deviceAddress[i])
-        {
-            ret = false;
-        }
+        sensorPrefKey(key, sizeof(key), name, i);
+        address[i] = sensPrefs.getUChar(key, 0);
     }
+}
+
+static void saveProbeAddress(const char *name, const uint8_t *address)
+{
+    char key[12];
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        sensorPrefKey(key, sizeof(key), name, i);
+        sensPrefs.putUChar(key, address[i]);
+    }
+}
+
+static void setProbeAddress(domopool_Temp &probe, const uint8_t *address, const char *name)
+{
+    probe.init = storeDeviceAddress(address, probe.addr, sizeof(probe.addr));
+    if (!probe.init)
+    {
+        Serial.print(F("[Sens] Failed to format address of "));
+        Serial.println(name);
+    }
+}
+
+bool checkAddress(DeviceAddress deviceAddress, const char *temp)
+{
+    uint8_t known[8];
+    loadProbeAddress(temp, known);
+    const bool ret = memcmp(known, deviceAddress, sizeof(known)) == 0;
     Serial.print(F("Known "));
     Serial.print(temp);
     Serial.print(": ");
@@ -69,21 +92,9 @@ void printAddress(DeviceAddress deviceAddress)
 
 void printAddressFromPref(const char *temp)
 {
-    char key[12];
-    for (uint8_t i = 0; i < 8; i++)
-    {
-        sensorPrefKey(key, sizeof(key), temp, i);
-        Serial.print(F("0x"));
-        if (sensPrefs.getUChar(key, 0) < 0x10)
-        {
-            Serial.print(F("0"));
-        }
-        Serial.print(sensPrefs.getUChar(key, 0), HEX);
-        if (i < 7)
-        {
-            Serial.print(F(", "));
-        }
-    }
+    DeviceAddress address;
+    loadProbeAddress(temp, address);
+    printAddress(address);
 }
 
 void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
@@ -118,38 +129,15 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (twout_bool)
             {
-                if (storeDeviceAddress(deviceAddress, config.sensors.twout.addr,
-                                        sizeof(config.sensors.twout.addr)))
-                {
-                    config.sensors.twout.init = true;
-                }
-                else
-                {
-                    config.sensors.twout.init = false;
-                    Serial.println(F("[Sens] Failed to format twout address"));
-                }
+                setProbeAddress(config.sensors.twout, deviceAddress, twout);
                 continue;
             }
             else if (!config.sensors.twout.init && !tamb_bool && !twin_bool)
             {
 
                 Serial.print(F("[Sens] twout read address: "));
-                char key[12];
-                for (uint8_t i = 0; i < 8; i++)
-                {
-                    sensorPrefKey(key, sizeof(key), twout, i);
-                    sensPrefs.putUChar(key, deviceAddress[i]);
-                }
-                if (storeDeviceAddress(deviceAddress, config.sensors.twout.addr,
-                                        sizeof(config.sensors.twout.addr)))
-                {
-                    config.sensors.twout.init = true;
-                }
-                else
-                {
-                    config.sensors.twout.init = false;
-                    Serial.println(F("[Sens] Failed to format twout address"));
-                }
+                saveProbeAddress(twout, deviceAddress);
+                setProbeAddress(config.sensors.twout, deviceAddress, twout);
                 printAddress(deviceAddress);
 
                 Serial.println();
@@ -162,16 +150,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (tamb_bool)
             {
-                if (storeDeviceAddress(deviceAddress, config.sensors.tamb.addr,
-                                        sizeof(config.sensors.tamb.addr)))
-                {
-                    config.sensors.tamb.init = true;
-                }
-                else
-                {
-                    config.sensors.tamb.init = false;
-                    Serial.println(F("[Sens] Failed to format tamb address"));
-                }
+                setProbeAddress(config.sensors.tamb, deviceAddress, tamb);
                 continue;
             }
             else if (!config.sensors.tamb.init && !twout_bool && !twin_bool)
@@ -179,22 +158,8 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                 Serial.print(F("[Sens] tamb read address: "));
 
-                char key[12];
-                for (uint8_t i = 0; i < 8; i++)
-                {
-                    sensorPrefKey(key, sizeof(key), tamb, i);
-                    sensPrefs.putUChar(key, deviceAddress[i]);
-                }
-                if (storeDeviceAddress(deviceAddress, config.sensors.tamb.addr,
-                                        sizeof(config.sensors.tamb.addr)))
-                {
-                    config.sensors.tamb.init = true;
-                }
-                else
-                {
-                    config.sensors.tamb.init = false;
-                    Serial.println(F("[Sens] Failed to format tamb address"));
-                }
+                saveProbeAddress(tamb, deviceAddress);
+                setProbeAddress(config.sensors.tamb, deviceAddress, tamb);
                 printAddress(deviceAddress);
 
                 Serial.println();
@@ -208,17 +173,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                 if (twin_bool)
                 {
-                    if (storeDeviceAddress(deviceAddress, config.sensors.twin.addr,
-                                            sizeof(config.sensors.twin.addr)))
-                    {
-                        config.sensors.twin.init = true;
-                    }
-                    else
-                    {
-                        config.sensors.twin.init = false;
-                        Serial.println(F("[Sens] Failed to format twin address"));
-                    }
-                    continue;
+                    setProbeAddress(config.sensors.twin, deviceAddress, twin);
                     continue;
                 }
                 else if (!config.sensors.twin.init && !twout_bool && !tamb_bool)
@@ -226,22 +181,8 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                     Serial.print(F("[Sens] twin read address: "));
 
-                    char key[12];
-                    for (uint8_t i = 0; i < 8; i++)
-                    {
-                        sensorPrefKey(key, sizeof(key), twin, i);
-                        sensPrefs.putUChar(key, deviceAddress[i]);
-                    }
-                    if (storeDeviceAddress(deviceAddress, config.sensors.twin.addr,
-                                            sizeof(config.sensors.twin.addr)))
-                    {
-                        config.sensors.twin.init = true;
-                    }
-                    else
-                    {
-                        config.sensors.twin.init = false;
-                        Serial.println(F("[Sens] Failed to format twin address"));
-                    }
+                    saveProbeAddress(twin, deviceAddress);
+                    setProbeAddress(config.sensors.twin, deviceAddress, twin);
                     printAddress(deviceAddress);
 
                     Serial.println();
@@ -506,24 +447,11 @@ void getWP(domopool_Config &config, ADS1115 &ads)
     // }
 }
 
-// Read one probe, with one more conversion if the first result is unusable, so a
-// single bad bus transaction does not stop filtration.
 static float readProbe(DallasTemperature &tempSensors, const char *name)
 {
     uint8_t address[8];
-    char key[12];
-    for (uint8_t i = 0; i < 8; i++)
-    {
-        sensorPrefKey(key, sizeof(key), name, i);
-        address[i] = sensPrefs.getUChar(key, 0);
-    }
-    float value = tempSensors.getTempC(address);
-    if (isInvalidTemp(value))
-    {
-        tempSensors.requestTemperatures();
-        value = tempSensors.getTempC(address);
-    }
-    return value;
+    loadProbeAddress(name, address);
+    return tempSensors.getTempC(address);
 }
 
 void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
@@ -540,7 +468,22 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
     if (!config.tests.enabled)
     {
         tempSensors.requestTemperatures();
+        const bool useTwin = config.sensors.twin.enabled;
         float twout_val = readProbe(tempSensors, twout);
+        float twin_val = useTwin ? readProbe(tempSensors, twin) : DEVICE_DISCONNECTED_C;
+        float tamb_val = readProbe(tempSensors, tamb);
+
+        // One more conversion, shared by all failed probes, so that a single bad
+        // bus transaction does not stop filtration.
+        if (isInvalidTemp(twout_val) || (useTwin && isInvalidTemp(twin_val)) ||
+            isInvalidTemp(tamb_val))
+        {
+            tempSensors.requestTemperatures();
+            if (isInvalidTemp(twout_val)) twout_val = readProbe(tempSensors, twout);
+            if (useTwin && isInvalidTemp(twin_val)) twin_val = readProbe(tempSensors, twin);
+            if (isInvalidTemp(tamb_val)) tamb_val = readProbe(tempSensors, tamb);
+        }
+
         Serial.print(F("[Sens] twout temp: "));
         if (isInvalidTemp(twout_val))
         {
@@ -554,9 +497,8 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         float tempMoy = twout_val;
         waterOk = !isInvalidTemp(twout_val);
 
-        if (config.sensors.twin.enabled)
+        if (useTwin)
         {
-            float twin_val = readProbe(tempSensors, twin);
             Serial.print(F("[Sens] twin temp: "));
             if (isInvalidTemp(twin_val))
             {
@@ -583,7 +525,6 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
             config.metrics.twater = roundVal(tempMoy, config.sensors.precision_factor);
         }
 
-        float tamb_val = readProbe(tempSensors, tamb);
         Serial.print(F("[Sens] tamb temp: "));
         tambOk = !isInvalidTemp(tamb_val);
         if (!tambOk)

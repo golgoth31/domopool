@@ -14,6 +14,7 @@
 
 #include <Aconfig.h>
 #include <Asensors.h>
+#include <SafetyConfigValidation.h>
 
 enum class NetworkCommandType : uint8_t {
     RelayStart,
@@ -115,61 +116,67 @@ inline bool enqueue(const NetworkCommandMessage &message)
 
 } // namespace NetworkCommandsDetail
 
-inline bool enqueueNetworkCommand(NetworkCommandType type, int8_t relay, uint32_t duration)
+inline NetworkCommandMessage makeNetworkCommand(NetworkCommandType type)
 {
     NetworkCommandMessage message{};
     message.type = type;
+    return message;
+}
+
+inline bool enqueueNetworkCommand(NetworkCommandType type, int8_t relay = 0, uint32_t duration = 0)
+{
+    NetworkCommandMessage message = makeNetworkCommand(type);
     message.relay = relay;
     message.duration = duration;
     return NetworkCommandsDetail::enqueue(message);
 }
 
-inline bool enqueueNetworkCommand(NetworkCommandType type, int8_t pumpTiming)
+inline bool enqueueNetworkCommand(NetworkCommandType type, domopool_Pump_timing timing)
 {
-    NetworkCommandMessage message{};
-    message.type = type;
-    message.payload.pumpTiming = pumpTiming;
+    NetworkCommandMessage message = makeNetworkCommand(type);
+    message.payload.pumpTiming = static_cast<int8_t>(timing);
     return NetworkCommandsDetail::enqueue(message);
 }
 
 inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Mqtt &mqtt)
 {
-    NetworkCommandMessage message{};
-    message.type = type;
+    NetworkCommandMessage message = makeNetworkCommand(type);
     message.payload.mqtt = mqtt;
     return NetworkCommandsDetail::enqueue(message);
 }
 
 inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_AnalogSensor &sensor)
 {
-    NetworkCommandMessage message{};
-    message.type = type;
+    NetworkCommandMessage message = makeNetworkCommand(type);
     message.payload.analogSensor = sensor;
     return NetworkCommandsDetail::enqueue(message);
 }
 
 inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Sensors &sensors)
 {
-    NetworkCommandMessage message{};
-    message.type = type;
+    NetworkCommandMessage message = makeNetworkCommand(type);
     message.payload.sensors = sensors;
     return NetworkCommandsDetail::enqueue(message);
 }
 
 inline bool enqueueNetworkCommand(NetworkCommandType type, const domopool_Limits &limits)
 {
-    NetworkCommandMessage message{};
-    message.type = type;
+    NetworkCommandMessage message = makeNetworkCommand(type);
     message.payload.limits = limits;
     return NetworkCommandsDetail::enqueue(message);
 }
 
-inline void processNetworkCommands(domopool_Config &config)
+inline void reloadConfigIfDirty(domopool_Config &config)
 {
     if (configNeedsReload())
     {
         pref2config(config);
     }
+}
+
+inline void processNetworkCommands(domopool_Config &config)
+{
+    reloadConfigIfDirty(config);
     if (NetworkCommandsDetail::terminalConsumed())
     {
         return;
@@ -188,7 +195,6 @@ inline void processNetworkCommands(domopool_Config &config)
         {
             break;
         }
-        bool reloadConfiguration = true;
         switch (message.type)
         {
         case NetworkCommandType::RelayStart:
@@ -201,16 +207,11 @@ inline void processNetworkCommands(domopool_Config &config)
             unsetRelayAuto();
             break;
         case NetworkCommandType::ResetSensors:
-            if (configNeedsReload())
-            {
-                pref2config(config);
-            }
+            reloadConfigIfDirty(config);
             resetSensorsTempAddr(config);
             saveConfiguration(config);
-            reloadConfiguration = false;
             break;
         case NetworkCommandType::ResetAlarms:
-            reloadConfiguration = false;
             config.alarms = domopool_Alarms_init_default;
             config.alarms.has_ads1115 = true;
             config.alarms.has_mqtt = true;
@@ -230,6 +231,7 @@ inline void processNetworkCommands(domopool_Config &config)
             stopMqtt();
             break;
         case NetworkCommandType::WpSet:
+            keepOmittedWpFields(message.payload.analogSensor, config.sensors.wp);
             setWP(message.payload.analogSensor);
             break;
         case NetworkCommandType::WpEnable:
@@ -242,14 +244,12 @@ inline void processNetworkCommands(domopool_Config &config)
             setADC(message.payload.sensors);
             break;
         case NetworkCommandType::LimitsSet:
+            keepOmittedLimits(message.payload.limits, config.limits);
             setLimits(message.payload.limits);
             break;
         case NetworkCommandType::Reboot:
             NetworkCommandsDetail::terminalConsumed() = true;
-            if (configNeedsReload())
-            {
-                pref2config(config);
-            }
+            reloadConfigIfDirty(config);
             saveConfiguration(config);
             reboot();
             return;
@@ -268,9 +268,6 @@ inline void processNetworkCommands(domopool_Config &config)
         // Setters persist to NVS. Reload immediately so a later full save in
         // the same drain cannot overwrite their acknowledged values with a
         // stale in-memory configuration.
-        if (reloadConfiguration && configNeedsReload())
-        {
-            pref2config(config);
-        }
+        reloadConfigIfDirty(config);
     }
 }
