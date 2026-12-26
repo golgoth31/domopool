@@ -45,6 +45,17 @@
       "packageNameTemplate": "{{replace '/' '/library/' depName}}",
       "versioningTemplate": "loose",
       "depTypeTemplate": "pio-library"
+    },
+    {
+      "customType": "regex",
+      "description": "Tagged GitHub libraries in platformio.ini",
+      "managerFilePatterns": ["/^platformio\\.ini$/"],
+      "matchStrings": [
+        "(?:^|\\n)[ \\t]*https://github\\.com/(?<depName>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\\.git)?#(?<currentValue>v[0-9][A-Za-z0-9_.+-]*)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "depTypeTemplate": "pio-git-library"
     }
   ],
   "packageRules": [
