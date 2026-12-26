@@ -1,4 +1,5 @@
 #include "Asensors.h"
+#include "DeviceAddress.h"
 #include "PressureAlarm.h"
 #include <Wire.h>
 
@@ -96,8 +97,6 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
     bool tamb_bool = false;
     bool twin_bool = false;
 
-    String t_addr;
-
     for (int j = 0; j < num; j++)
     {
 
@@ -117,16 +116,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (twout_bool)
             {
-                t_addr = "";
-                t_addr = deviceAddress[0];
-                for (uint8_t i = 1; i < 8; i++)
+                if (formatDeviceAddress(deviceAddress, config.sensors.twout.addr,
+                                        sizeof(config.sensors.twout.addr)))
                 {
-                    t_addr.concat(".");
-                    t_addr.concat(deviceAddress[i]);
-                    // config.sensors.twout.addr[i] = deviceAddress[i];
+                    config.sensors.twout.init = true;
                 }
-                strcpy(config.sensors.twout.addr, t_addr.c_str());
-                config.sensors.twout.init = true;
+                else
+                {
+                    config.sensors.twout.init = false;
+                    Serial.println(F("[Sens] Failed to format twout address"));
+                }
                 continue;
             }
             else if (!config.sensors.twout.init && !tamb_bool && !twin_bool)
@@ -138,8 +137,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                 {
                     sensorPrefKey(key, sizeof(key), twout, i);
                     sensPrefs.putUChar(key, deviceAddress[i]);
-                    config.sensors.twout.addr[i] = deviceAddress[i];
+                }
+                if (formatDeviceAddress(deviceAddress, config.sensors.twout.addr,
+                                        sizeof(config.sensors.twout.addr)))
+                {
                     config.sensors.twout.init = true;
+                }
+                else
+                {
+                    config.sensors.twout.init = false;
+                    Serial.println(F("[Sens] Failed to format twout address"));
                 }
                 printAddress(deviceAddress);
 
@@ -153,20 +160,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
             if (tamb_bool)
             {
-                // for (uint8_t i = 0; i < 8; i++)
-                // {
-                //     config.sensors.tamb.addr[i] = deviceAddress[i];
-                //     config.sensors.tamb.init = true;
-                // }
-                t_addr = "";
-                t_addr = deviceAddress[0];
-                for (uint8_t i = 1; i < 8; i++)
+                if (formatDeviceAddress(deviceAddress, config.sensors.tamb.addr,
+                                        sizeof(config.sensors.tamb.addr)))
                 {
-                    t_addr.concat(".");
-                    t_addr.concat(deviceAddress[i]);
+                    config.sensors.tamb.init = true;
                 }
-                strcpy(config.sensors.tamb.addr, t_addr.c_str());
-                config.sensors.tamb.init = true;
+                else
+                {
+                    config.sensors.tamb.init = false;
+                    Serial.println(F("[Sens] Failed to format tamb address"));
+                }
                 continue;
             }
             else if (!config.sensors.tamb.init && !twout_bool && !twin_bool)
@@ -179,8 +182,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                 {
                     sensorPrefKey(key, sizeof(key), tamb, i);
                     sensPrefs.putUChar(key, deviceAddress[i]);
-                    config.sensors.tamb.addr[i] = deviceAddress[i];
+                }
+                if (formatDeviceAddress(deviceAddress, config.sensors.tamb.addr,
+                                        sizeof(config.sensors.tamb.addr)))
+                {
                     config.sensors.tamb.init = true;
+                }
+                else
+                {
+                    config.sensors.tamb.init = false;
+                    Serial.println(F("[Sens] Failed to format tamb address"));
                 }
                 printAddress(deviceAddress);
 
@@ -195,20 +206,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
                 if (twin_bool)
                 {
-                    // for (uint8_t i = 0; i < 8; i++)
-                    // {
-                    //     config.sensors.twin.addr[i] = deviceAddress[i];
-                    //     config.sensors.twin.init = true;
-                    // }
-                    t_addr = "";
-                    t_addr = deviceAddress[0];
-                    for (uint8_t i = 1; i < 8; i++)
+                    if (formatDeviceAddress(deviceAddress, config.sensors.twin.addr,
+                                            sizeof(config.sensors.twin.addr)))
                     {
-                        t_addr.concat(".");
-                        t_addr.concat(deviceAddress[i]);
+                        config.sensors.twin.init = true;
                     }
-                    strcpy(config.sensors.twin.addr, t_addr.c_str());
-                    config.sensors.twin.init = true;
+                    else
+                    {
+                        config.sensors.twin.init = false;
+                        Serial.println(F("[Sens] Failed to format twin address"));
+                    }
                     continue;
                     continue;
                 }
@@ -222,8 +229,16 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                     {
                         sensorPrefKey(key, sizeof(key), twin, i);
                         sensPrefs.putUChar(key, deviceAddress[i]);
-                        config.sensors.twin.addr[i] = deviceAddress[i];
+                    }
+                    if (formatDeviceAddress(deviceAddress, config.sensors.twin.addr,
+                                            sizeof(config.sensors.twin.addr)))
+                    {
                         config.sensors.twin.init = true;
+                    }
+                    else
+                    {
+                        config.sensors.twin.init = false;
+                        Serial.println(F("[Sens] Failed to format twin address"));
                     }
                     printAddress(deviceAddress);
 
