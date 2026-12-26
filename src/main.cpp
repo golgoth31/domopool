@@ -51,6 +51,7 @@ ADS1115 ads(0x48);
 domopool_Config config = domopool_Config_init_default;
 
 bool booted = false;
+bool configReady = false;
 bool watchdogReady = false;
 
 void setup(void)
@@ -63,11 +64,17 @@ void setup(void)
         delay(10);
     }
 
-    initConfig();
-    setOtaPassword(otaPassword);
+    configReady = initConfig();
     pumpInit(config, filterPin, chPin, phPin);
     lightInit(lightPin);
 
+    if (!configReady)
+    {
+        Serial.println(F("[Conf] fatal: preferences unavailable"));
+        return;
+    }
+
+    setOtaPassword(otaPassword);
     initDisplay();
 
     loadDefaultConfig(config);
@@ -132,6 +139,12 @@ void setup(void)
 
 void loop(void)
 {
+    if (!configReady)
+    {
+        delay(1000);
+        return;
+    }
+
     displayPressed(config);
     handleNetwork(config);
 
