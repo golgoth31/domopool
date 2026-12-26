@@ -158,7 +158,7 @@ void setFilterState(domopool_Config &config, int hour)
         else
         {
             // only change once per hour if needed
-            if (config.metrics.hour != hour || config.pump.force_check)
+            if (config.metrics.hour != static_cast<uint32_t>(hour) || config.pump.force_check)
             {
                 switch (config.pump.timing)
                 {
