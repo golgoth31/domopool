@@ -1,0 +1,12 @@
+CompileFlags:
+  CompilationDatabase: .
+  Remove:
+    - -mlongcalls
+    - -fstrict-volatile-bitfields
+    - -nostdlib
+    - -fno-tree-switch-conversion
+  Add:
+    - --target=xtensa
+    - -D__XTENSA__
+    - -I.pio/libdeps/esp32dev/Nanopb
+    - -I.serena/clangd-stubs
