@@ -4,6 +4,14 @@
 #include "NetworkCommands.h"
 #include "ProtobufBodyBuffer.h"
 
+#ifdef HOST
+#include <FreeRTOS.h>
+#include <semphr.h>
+#else
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#endif
+
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 AsyncWebServer server(80);
@@ -15,8 +23,18 @@ int8_t OTAdot = 0;
 bool wifiEnabled = true;
 static const char *otaPassword = nullptr;
 static bool postEnabled = true;
+domopool_Config configSnapshot;
+static SemaphoreHandle_t configSnapshotMutex = nullptr;
 static unsigned long lastMqttReconnectMs = 0;
 static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
+
+static void ensureConfigSnapshotMutex()
+{
+    if (configSnapshotMutex == nullptr)
+    {
+        configSnapshotMutex = xSemaphoreCreateMutex();
+    }
+}
 
 void setOtaPassword(const char *password)
 {
@@ -467,6 +485,8 @@ void startOTA()
 
 void startServer(domopool_Config &config)
 {
+    ensureConfigSnapshotMutex();
+    configSnapshot = config;
     postEnabled = config.network.allow_post;
     // Serving pages
     // root
@@ -848,17 +868,21 @@ void startServer(domopool_Config &config)
     server.on(
         "/api/v1/config",
         HTTP_GET,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
             if (!authorizeRequest(request))
             {
                 return;
             }
+            domopool_Config snapshot;
+            xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
+            snapshot = configSnapshot;
+            xSemaphoreGive(configSnapshotMutex);
             uint8_t buffer[2048];
             size_t message_length;
             bool status;
             pb_ostream_t pb_stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
-            status = pb_encode(&pb_stream, domopool_Config_fields, &config);
+            status = pb_encode(&pb_stream, domopool_Config_fields, &snapshot);
             message_length = pb_stream.bytes_written;
             if (status)
             {
@@ -1141,4 +1165,8 @@ void handleNetwork(domopool_Config &config)
         stopNetwork();
         config.states.net_active = false;
     }
+    ensureConfigSnapshotMutex();
+    xSemaphoreTake(configSnapshotMutex, portMAX_DELAY);
+    configSnapshot = config;
+    xSemaphoreGive(configSnapshotMutex);
 }
