@@ -260,7 +260,7 @@ void displaySensors(domopool_Config &config)
     {
         tft.setTextColor(TFT_ORANGE, TFT_BLACK);
     }
-    else if (config.metrics.ph > 7.3 || config.metrics.ph < 7.5)
+    else if (config.metrics.ph > 7.3 && config.metrics.ph < 7.5)
     {
         tft.setTextColor(TFT_GREEN, TFT_BLACK);
     }
@@ -278,7 +278,7 @@ void displaySensors(domopool_Config &config)
             {
                 tft.setTextColor(TFT_RED, TFT_BLACK);
             }
-            else if (config.metrics.wp > config.limits.wp_min || config.metrics.wp <= config.limits.wp_max)
+            else if (config.metrics.wp > config.limits.wp_min && config.metrics.wp <= config.limits.wp_max)
             {
                 tft.setTextColor(TFT_GREEN, TFT_BLACK);
             }

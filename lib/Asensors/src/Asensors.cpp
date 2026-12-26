@@ -25,12 +25,9 @@ bool checkAddress(DeviceAddress deviceAddress, String temp)
         // Serial.print(" from device: ");
         // Serial.print(deviceAddress[i]);
         // Serial.println();
-        temp.concat(i);
-        if (sensPrefs.getUChar(temp.c_str(), 0) == deviceAddress[i])
-        {
-            ret = true;
-        }
-        else
+        String key = temp;
+        key.concat(i);
+        if (sensPrefs.getUChar(key.c_str(), 0) != deviceAddress[i])
         {
             ret = false;
         }
@@ -65,13 +62,14 @@ void printAddressFromPref(String temp)
 
     for (uint8_t i = 0; i < 8; i++)
     {
-        temp.concat(i);
+        String key = temp;
+        key.concat(i);
         Serial.print(F("0x"));
-        if (sensPrefs.getUChar(temp.c_str(), 0) < 0x10)
+        if (sensPrefs.getUChar(key.c_str(), 0) < 0x10)
         {
             Serial.print(F("0"));
         }
-        Serial.print(sensPrefs.getUChar(temp.c_str(), 0), HEX);
+        Serial.print(sensPrefs.getUChar(key.c_str(), 0), HEX);
         if (i < 7)
         {
             Serial.print(F(", "));
@@ -132,8 +130,9 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                 String temp_str = twout;
                 for (uint8_t i = 0; i < 8; i++)
                 {
-                    temp_str.concat(i);
-                    sensPrefs.putUChar(temp_str.c_str(), deviceAddress[i]);
+                    String key = temp_str;
+                    key.concat(i);
+                    sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
                     config.sensors.twout.addr[i] = deviceAddress[i];
                     config.sensors.twout.init = true;
                 }
@@ -173,8 +172,9 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                 String temp_str = tamb;
                 for (uint8_t i = 0; i < 8; i++)
                 {
-                    temp_str.concat(i);
-                    sensPrefs.putUChar(temp_str.c_str(), deviceAddress[i]);
+                    String key = temp_str;
+                    key.concat(i);
+                    sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
                     config.sensors.tamb.addr[i] = deviceAddress[i];
                     config.sensors.tamb.init = true;
                 }
@@ -216,8 +216,9 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
                     String temp_str = twin;
                     for (uint8_t i = 0; i < 8; i++)
                     {
-                        temp_str.concat(i);
-                        sensPrefs.putUChar(temp_str.c_str(), deviceAddress[i]);
+                        String key = temp_str;
+                        key.concat(i);
+                        sensPrefs.putUChar(key.c_str(), deviceAddress[i]);
                         config.sensors.twin.addr[i] = deviceAddress[i];
                         config.sensors.twin.init = true;
                     }
@@ -297,12 +298,12 @@ bool setADS1115(domopool_Config &config, ADS1115 &ads)
         ads.setDataRate(config.sensors.adc_datarate);
         ads.setMode(config.sensors.adc_mode);
         config.alarms.ads1115.not_connected = false;
-        return false;
+        return true;
     }
     else
     {
         config.alarms.ads1115.not_connected = true;
-        return true;
+        return false;
     }
 }
 
@@ -312,7 +313,7 @@ void initializeADS115(domopool_Config &config, ADS1115 &ads, int sda, int scl)
     if (ads.begin())
     {
         config.alarms.ads1115.not_started = false;
-        if (!setADS1115(config, ads))
+        if (setADS1115(config, ads))
         {
             ads.requestADC(config.sensors.wp.adc_pin);
             Serial.println(F("[Sens] ADS1115 started"));
@@ -334,7 +335,7 @@ uint32_t autoWPThreshold(domopool_Config &config)
     uint32_t l_max = config.sensors.wp.vmin + pct;
 
     // Check if we are really far from 0.5V
-    if (config.metrics.wp_volt > l_min || config.metrics.wp_volt < l_max)
+    if (l_min <= config.metrics.wp_volt && config.metrics.wp_volt <= l_max)
     {
         config.alarms.wp_broken = false;
         config.sensors.wp.threshold = config.metrics.wp_volt;
@@ -345,7 +346,7 @@ uint32_t autoWPThreshold(domopool_Config &config)
         disableWP();
     }
 
-    return 0;
+    return config.metrics.wp;
 }
 
 void getWPAnalog(domopool_Config &config, ADS1115 &ads)
@@ -353,7 +354,10 @@ void getWPAnalog(domopool_Config &config, ADS1115 &ads)
     int16_t raw = 0;
     float val = 0;
 
-    setADS1115(config, ads);
+    if (!setADS1115(config, ads))
+    {
+        return;
+    }
 
     // get data from ads1115
     if (ads.isReady())
@@ -374,21 +378,19 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 {
     getWPAnalog(config, ads);
 
-    config.metrics.wp = (config.metrics.wp_volt - config.sensors.wp.threshold) * 4;
-
-    if (config.metrics.wp < 0)
-    {
-        config.metrics.wp = config.metrics.wp * -1;
-    }
+    int32_t wp = ((int32_t)config.metrics.wp_volt - (int32_t)config.sensors.wp.threshold) * 4;
+    // metrics.wp is uint32 in protobuf: keep the signed value for alarms, store 0 if below threshold
+    config.metrics.wp = (wp < 0) ? 0 : (uint32_t)wp;
 
     // autocalibrate if we have derived from 0 Bar
-    if (!config.states.filter_on && config.sensors.wp.auto_cal && config.metrics.wp >= config.limits.wp_0_derive)
+    if (!config.states.filter_on && config.sensors.wp.auto_cal &&
+        (wp >= (int32_t)config.limits.wp_0_derive || wp <= -(int32_t)config.limits.wp_0_derive))
     {
-        config.metrics.wp = autoWPThreshold(config);
+        autoWPThreshold(config);
     }
 
     // Check if we have a high water pressure value
-    if (config.metrics.wp >= config.limits.wp_max)
+    if (wp >= (int32_t)config.limits.wp_max)
     {
         config.alarms.wp_high = true;
         config.alarms.wp_value = config.metrics.wp;
@@ -400,7 +402,7 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 
     if (config.states.filter_on)
     {
-        if (config.metrics.wp <= config.limits.wp_min)
+        if (wp <= (int32_t)config.limits.wp_min)
         {
             if (blankFilterStart == blankMaxNumber)
             {
@@ -434,8 +436,9 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         String temp_str = twout;
         for (uint8_t i = 0; i < 8; i++)
         {
-            temp_str.concat(i);
-            tempAddr[i] = sensPrefs.getUChar(temp_str.c_str(), 0);
+            String key = temp_str;
+            key.concat(i);
+            tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
         }
         // printAddressFromPref("twout");
 
@@ -458,8 +461,9 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
             temp_str = twin;
             for (uint8_t i = 0; i < 8; i++)
             {
-                temp_str.concat(i);
-                tempAddr[i] = sensPrefs.getUChar(temp_str.c_str(), 0);
+                String key = temp_str;
+                key.concat(i);
+                tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
             }
             float twin_val = tempSensors.getTempC(tempAddr);
             Serial.print(F("[Sens] twin temp: "));
@@ -480,8 +484,9 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         temp_str = tamb;
         for (uint8_t i = 0; i < 8; i++)
         {
-            temp_str.concat(i);
-            tempAddr[i] = sensPrefs.getUChar(temp_str.c_str(), 0);
+            String key = temp_str;
+            key.concat(i);
+            tempAddr[i] = sensPrefs.getUChar(key.c_str(), 0);
         }
         config.metrics.tamb = roundVal(tempSensors.getTempC(tempAddr), config.sensors.precision_factor);
         Serial.print(F("[Sens] tamb temp: "));
