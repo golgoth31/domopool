@@ -239,6 +239,7 @@ void registerDevices(domopool_Config &config, DallasTemperature &tempSensors)
 
 float roundVal(float val, uint8_t factor)
 {
+    if (factor == 0) return val;
     int abs = val * factor;
     // int dec = (val - abs) * 100;
     // if (dec < 25)
@@ -381,6 +382,19 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 {
     getWPAnalog(config, ads);
 
+    if (config.alarms.ads1115.not_ready ||
+        config.alarms.ads1115.not_connected ||
+        config.alarms.ads1115.not_started)
+    {
+        config.alarms.wp_broken = true;
+        config.alarms.wp_high = false;
+        config.alarms.wp_low = false;
+        config.metrics.wp = 0;
+        return;
+    }
+
+    config.alarms.wp_broken = false;
+
     int32_t wp = ((int32_t)config.metrics.wp_volt - (int32_t)config.sensors.wp.threshold) * 4;
     // metrics.wp is uint32 in protobuf: keep the signed value for alarms, store 0 if below threshold
     config.metrics.wp = (wp < 0) ? 0 : (uint32_t)wp;
@@ -425,6 +439,9 @@ void getWP(domopool_Config &config, ADS1115 &ads)
 
 void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
 {
+    bool waterOk = false;
+    bool tambOk = false;
+
     if (!config.tests.enabled)
     {
         tempSensors.requestTemperatures();
@@ -448,7 +465,7 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         }
         Serial.println();
         float tempMoy = twout_val;
-        bool waterOk = !isInvalidTemp(twout_val);
+        waterOk = !isInvalidTemp(twout_val);
 
         if (config.sensors.twin.enabled)
         {
@@ -491,7 +508,8 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         }
         float tamb_val = tempSensors.getTempC(tempAddr);
         Serial.print(F("[Sens] tamb temp: "));
-        if (isInvalidTemp(tamb_val))
+        tambOk = !isInvalidTemp(tamb_val);
+        if (!tambOk)
         {
             Serial.print("could not read tamb");
         }
@@ -506,9 +524,20 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
     {
         config.metrics.twater = config.tests.twater;
         config.metrics.tamb = config.tests.tamb;
+        waterOk = !isInvalidTemp(config.metrics.twater);
+        tambOk = !isInvalidTemp(config.metrics.tamb);
     }
 
-    if (config.metrics.twater < config.limits.tw_min)
+    if (!waterOk)
+    {
+        config.metrics.twater = DEVICE_DISCONNECTED_C;
+    }
+    if (!tambOk)
+    {
+        config.metrics.tamb = DEVICE_DISCONNECTED_C;
+    }
+
+    if (waterOk && config.metrics.twater < config.limits.tw_min)
     {
         config.alarms.tw_frost = true;
     }
@@ -517,7 +546,7 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         config.alarms.tw_frost = false;
     }
 
-    if (config.metrics.twater >= config.limits.tw_max)
+    if (waterOk && config.metrics.twater >= config.limits.tw_max)
     {
         config.alarms.tw_high = true;
     }
@@ -526,7 +555,7 @@ void getDS18B20(domopool_Config &config, DallasTemperature &tempSensors)
         config.alarms.tw_high = false;
     }
 
-    if (config.metrics.tamb <= config.limits.tamb_min)
+    if (tambOk && config.metrics.tamb <= config.limits.tamb_min)
     {
         config.alarms.tamb_frost = true;
     }

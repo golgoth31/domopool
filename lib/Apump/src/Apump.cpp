@@ -1,5 +1,6 @@
 #include "Apump.h"
 #include "PumpSafety.h"
+#include <DallasTemperature.h>
 
 Preferences pumpPrefs;
 // const int8_t chWaitThreshold = 72;
@@ -217,6 +218,12 @@ void setFilterState(domopool_Config &config, int hour)
                               config.alarms.wp_high,
                               config.alarms.wp_low,
                               config.alarms.wp_broken)) {
+        fOn = false;
+        chOn = false;
+    }
+
+    if (config.metrics.twater == DEVICE_DISCONNECTED_C ||
+        config.metrics.tamb == DEVICE_DISCONNECTED_C) {
         fOn = false;
         chOn = false;
     }
