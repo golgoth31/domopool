@@ -13,7 +13,7 @@
 | Pile RTC | 1 | CR1220 3 V | https://www.adafruit.com/product/380 | Nécessaire avec le breakout Adafruit 3013. |
 | Fusible | 1 | Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm | https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/cartridge-fuses/5x20mm-fuses-cartridge-fuses/217/0217001 | Protection de VIN_5V ; prévoir le support de fusible associé. |
 | Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série sur VIN_5V. |
-| Résistances | 1 de chaque valeur | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
+| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 4 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
 ## Substitution du module RTC

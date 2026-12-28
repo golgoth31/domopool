@@ -42,7 +42,7 @@
 **Interfaces:**
 - Produces: the ordered bill of materials used by the schematic and PCB tasks.
 
-- [ ] **Step 1: Create the BOM with the following references**
+- [x] **Step 1: Create the BOM with the following references**
 
 | Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
 |---|---:|---|---|---|
@@ -57,22 +57,22 @@
 | Pile RTC | 1 | CR1220 3 V | https://www.adafruit.com/product/380 | Nécessaire avec le breakout Adafruit 3013. |
 | Fusible | 1 | Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm | https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/cartridge-fuses/5x20mm-fuses-cartridge-fuses/217/0217001 | Protection de VIN_5V ; prévoir le support de fusible associé. |
 | Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série sur VIN_5V. |
-| Résistances | 1 de chaque valeur | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
+| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 4 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
-- [ ] **Step 2: Record the module substitution rule**
+- [x] **Step 2: Record the module substitution rule**
 
 Add a note stating that Adafruit 3013 is the preferred ready-made DS3231 module. If a generic ZS-042 is used instead, verify its battery charging circuit before installing a non-rechargeable CR2032 cell; use an LIR2032 only when the module is designed for charging.
 
-- [ ] **Step 3: Validate the BOM against the spec**
+- [x] **Step 3: Validate the BOM against the spec**
 
 Run: `grep -E "MCP23008|ADS1115|DS3231|TXS0108E|0x20|0x48|0x68" docs/hardware/ardipool-communication-board/bom.md`
 Expected: all required modules and addresses are present, with no bare IC listed as a ready-made module.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
-git add docs/hardware/ardipool-communication-board/bom.md
+git add docs/hardware/ardipool-communication-board/bom.md docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md
 git commit -m "docs: add ardipool communication board bill of materials"
 ```
 
