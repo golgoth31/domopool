@@ -85,7 +85,41 @@ See [the current functionality inventory](doc/firmware-functionalities.md) for e
 
 The dynamic schedule is defined by `tabDynamic` in `lib/Apump/src/Apump.cpp`. The saved water temperature is clamped to indices 0–30 and the hour to 0–23. In automatic mode, table selection is re-evaluated only when the hour changes or `force_check` is set. The half-day programme uses hours 8–20 inclusive; the full-day programme uses all 24 hours.
 
-The complete 31-row schedule and its hourly values are documented in [the current functionality inventory](doc/firmware-functionalities.md).
+The complete 31-row schedule is reproduced below (`X` = filtration ON). It is also available in [the current functionality inventory](doc/firmware-functionalities.md).
+
+| Temp index \ Hour | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X |
+| 1 | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X |
+| 2 |  |  |  | X | X |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 3 |  |  |  | X | X |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 4 |  |  |  | X | X |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 5 |  |  |  | X | X |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |
+| 6 |  |  |  |  | X | X |  |  |  |  |  | X |  |  |  |  |  |  |  |  |  |  |  |  |
+| 7 |  |  |  |  |  | X |  |  |  |  | X | X |  |  |  |  |  |  |  |  |  |  |  |  |
+| 8 |  |  |  |  |  |  |  |  |  |  | X | X |  |  | X |  |  |  |  |  |  |  |  |  |
+| 9 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X |  |  |  |  |  |  |  |  |  |
+| 10 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X |  |  |  |  |  |  |  |  |
+| 11 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X |  |  |  |  |  |  |  |  |
+| 12 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X |  |  |  |  |  |  |  |
+| 13 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X |  |  |  |  |  |  |  |
+| 14 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X |  |  |  |  |  |  |  |
+| 15 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X | X |  |  |  |  |  |  |
+| 16 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X | X |  |  |  |  |  |  |
+| 17 |  |  |  |  |  |  |  |  |  | X | X |  |  |  | X | X | X | X |  |  |  |  |  |  |
+| 18 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X | X | X |  |  |  |  |  |  |
+| 19 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X | X | X |  |  |  |  |  |  |
+| 20 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X | X | X |  |  |  |  |  |  |
+| 21 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X | X | X | X |  |  |  |  |  |
+| 22 |  |  |  |  |  |  |  |  |  | X | X | X |  |  | X | X | X | X | X |  |  |  |  |  |
+| 23 |  |  |  | X | X |  |  |  |  | X | X | X |  |  | X | X | X | X | X | X |  |  |  |  |
+| 24 |  |  |  | X | X |  |  |  |  | X | X | X |  |  | X | X | X | X | X | X |  |  |  |  |
+| 25 |  |  |  | X | X |  |  |  |  | X | X | X |  |  | X | X | X | X | X | X |  |  |  |  |
+| 26 |  |  |  | X | X | X |  |  |  | X | X | X |  |  | X | X | X | X | X | X | X |  |  |  |
+| 27 |  |  |  | X | X | X |  |  |  | X | X | X |  |  | X | X | X | X | X | X | X |  |  |  |
+| 28 |  |  |  | X | X | X | X |  |  | X | X | X |  |  | X | X | X | X | X | X | X | X |  |  |
+| 29 |  |  |  | X | X | X | X |  |  | X | X | X |  |  | X | X | X | X | X | X | X | X |  |  |
+| 30 | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X | X |
 
 ## ToDo
 
