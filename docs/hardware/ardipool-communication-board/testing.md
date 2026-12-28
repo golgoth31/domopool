@@ -94,13 +94,18 @@ inattendu n’est présent. En cas d’écart, arrêter et corriger avant alimen
 
 ### 4.1 Mise sous tension contrôlée
 
-1. Connecter uniquement l’adaptateur choisi, les modules et le module relais. Commencer avec les
-   quatre relais commandés off si le firmware validé le permet, et les contacts de puissance hors
-   tension.
-2. Mesurer l’entrée brute sur J1 broche 2 (`VIN_5V_IN`) puis le rail protégé `VIN_5V` après F1/D1.
-3. Mesurer `3V3` à la sortie du régulateur (borne module `J3 OUT`, J2 broche 3 carte) et aux VCC
+1. Avant la mise sous tension, connecter uniquement l’adaptateur choisi, les modules et le
+   module relais, puis laisser la carte et le contrôleur **non alimentés** (`unpowered`), avec
+   les contacts de puissance hors tension. L’état initial est **unpowered / expected-off** :
+   l’état off des relais est une attente à vérifier pendant la mise sous tension, pas une
+   commande firmware déjà appliquée avant le boot.
+2. Mettre sous tension la carte et le contrôleur en observant les relais. Après le boot, et
+   seulement avec le firmware validé, commander ensuite explicitement les quatre relais **off**
+   (GPA0–GPA3 à HIGH) et vérifier cet état avant de poursuivre les mesures.
+3. Mesurer l’entrée brute sur J1 broche 2 (`VIN_5V_IN`) puis le rail protégé `VIN_5V` après F1/D1.
+4. Mesurer `3V3` à la sortie du régulateur (borne module `J3 OUT`, J2 broche 3 carte) et aux VCC
 des modules MCP23017, ADS1115, DS3231 et TXS0108E VCCA.
-4. Répéter les mesures avec le module relais connecté et les quatre canaux sollicités, puis
+5. Répéter les mesures avec le module relais connecté et les quatre canaux sollicités, puis
    enregistrer les valeurs et leur stabilité. Ne pas dépasser les 100 mA du rail 3V3 du
    TPS76933EVM-127.
 
@@ -238,21 +243,53 @@ SN74HC125 à la tension VCC réellement mesurée.
 **Critère :** les quatre niveaux bas sont ≤ 0.8 V, les niveaux haut/off sont valides et les
 pull-ups sont présents. Toute valeur hors limite est un échec à corriger avant libération.
 
-### 9.3 Courant `IN1`–`IN4`
+### 9.3 Courant total de sortie U1 et branches `IN1`–`IN4`
 
-Au pire cas de `VIN_5V`, mesurer le courant de chaque entrée `IN1`–`IN4` avec le module relais
-connecté, **optocoupleur et pull-ups R4–R7 inclus**. Réaliser le branchement de l’ampèremètre
-hors tension, puis commander successivement chaque relais on. Enregistrer le courant on et off pour
-chaque canal.
+Au pire cas de `VIN_5V`, avec le module relais connecté, mesurer le **courant total absorbé par
+chaque sortie U1 à l’état on**, et pas seulement le courant dans le fil J12. Sur chaque canal, le
+nœud INx alimente deux chemins vers la sortie U1 à LOW : la branche optocoupleur/J12 et le pull-up
+R4–R7 vers `VIN_5V`. Les deux courants doivent donc être inclus dans la mesure.
 
-**Critère : ≤ 6 mA par entrée `IN1`–`IN4`**, y compris l’optocoupleur et les pull-ups. Ne pas se
-limiter au calcul approximatif du pull-up ; la mesure totale est requise.
+**Méthode préférée — mesure totale avant la séparation R4–R7/J12.** Hors tension, ouvrir la
+liaison entre la broche de sortie U1 et le nœud INx, puis insérer l’ampèremètre **en série entre
+U1 et ce nœud, avant la séparation vers R4–R7 et J12**. Le courant du pull-up et celui de
+l’optocoupleur traversent ainsi tous deux le mètre. Ne pas insérer le mètre uniquement dans le fil
+J12 : cette mesure exclurait le courant du pull-up qui circule sur le PCB. Rétablir la liaison
+hors tension après l’essai.
+
+| Canal | Insertion exacte de l’ampèremètre, en série | Branches réunies après le mètre |
+|---|---|---|
+| IN1 | `U1.3 (1Y)` — ampèremètre — nœud `IN1` | R4 vers `VIN_5V` et J12.2 vers l’optocoupleur IN1 |
+| IN2 | `U1.6 (2Y)` — ampèremètre — nœud `IN2` | R5 vers `VIN_5V` et J12.3 vers l’optocoupleur IN2 |
+| IN3 | `U1.8 (3Y)` — ampèremètre — nœud `IN3` | R6 vers `VIN_5V` et J12.4 vers l’optocoupleur IN3 |
+| IN4 | `U1.11 (4Y)` — ampèremètre — nœud `IN4` | R7 vers `VIN_5V` et J12.5 vers l’optocoupleur IN4 |
+
+**Méthode alternative — mesure et somme des deux branches.** Si la liaison U1 ne peut pas être
+ouverte, effectuer les branchements hors tension, puis mesurer les deux branches dans les mêmes
+conditions on et au même `VIN_5V`. Pour la branche optocoupleur, insérer le mètre en série dans le
+fil reliant J12.2 à IN1 du module (pour IN2 : J12.3 à IN2 ; pour IN3 : J12.4 à IN3 ; pour IN4 :
+J12.5 à IN4). Pour la branche pull-up du canal considéré, l’insérer entre `VIN_5V` et R4 (IN1),
+R5 (IN2), R6 (IN3) ou R7 (IN4), ou entre cette résistance et le nœud INx correspondant. Pour chaque
+canal, calculer `I_total = |I_optocoupleur| + |I_Rx|`, sans omettre une autre branche effectivement
+présente sur le prototype.
+
+Commander successivement chaque relais on et enregistrer le courant on et off, la valeur de
+`VIN_5V` et la méthode/insertion utilisée pour chaque canal.
+
+**Critère : ≤ 6 mA par canal `IN1`–`IN4` au pire cas de `VIN_5V`**, où le courant évalué est le
+**courant total de sortie U1**, `I_total = |I_optocoupleur| + |I_Rx|`, et non seulement le courant
+de la branche J12. Cette limite inclut l’optocoupleur, le pull-up R4–R7 et tout autre chemin
+présent. Ne pas se limiter au calcul approximatif du pull-up ; si une branche n’est pas mesurée,
+le gate reste ouvert.
 
 ## 10. Preuve d’absence de commutation aux transitions
 
 Installer un moyen d’observation sur les quatre relais (indicateurs et/ou mesure sécurisée des
-contacts) et enregistrer les transitions à l’oscilloscope si possible. Commencer avec les quatre
-relais off et les contacts de puissance dans un état sûr.
+contacts) et enregistrer les transitions à l’oscilloscope si possible. Pour chaque cycle, partir
+de l’état **unpowered / expected-off** : carte et contrôleur non alimentés, contacts de puissance
+dans un état sûr. L’état off est à observer pendant la transition, pas à présumer avant le boot.
+Après le boot, commander explicitement les quatre relais off pour les essais qui nécessitent cet
+état.
 
 | Essai | Procédure | Preuve exigée |
 |---|---|---|
@@ -280,7 +317,8 @@ Les procédures ci-dessus alimentent les gates suivants, sans les clôturer auto
 - [ ] Géométrie mécanique d’entrée des câbles et keep-out du bornier relais J12.
 - [ ] Préservation de la surcharge du symbole 74HC125 `Value = SN74HC125N` et de son datasheet TI
   lors de tout rafraîchissement, avec ERC/nomenclature revérifiés.
-- [ ] Courant `IN1`–`IN4` ≤ 6 mA, optocoupleur et pull-ups inclus.
+- [ ] Courant total de sortie U1 sur `IN1`–`IN4` ≤ 6 mA au pire cas de `VIN_5V`, mesuré avant la
+  séparation R4–R7/J12 ou obtenu en sommant les branches optocoupleur et pull-up.
 - [ ] Aucun relais ne commute au power-on, power-down ou controller reset.
 - [ ] Capacité/temps de montée I²C à 100 kHz, retour de masse, pull-up équivalent attendu
   ≈ 1,95 kΩ et adresses `0x20`/`0x48`/`0x68` sans conflit.
