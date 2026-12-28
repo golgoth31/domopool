@@ -316,6 +316,7 @@ git commit -m "feat(wiring): route communication board PCB"
 **Files:**
 - Create: `wiring/ardipool/fabrication/extensionBoard-gerbers.zip`
 - Create: `wiring/ardipool/fabrication/extensionBoard-bom.csv`
+- Create: `wiring/ardipool/fabrication/extensionBoard-order-bom.csv`
 - Create: `wiring/ardipool/fabrication/extensionBoard-readme.md`
 
 **Interfaces:**
@@ -329,19 +330,29 @@ Run: `kicad-cli pcb export drill --output wiring/ardipool/fabrication/extensionB
 Run: `zip -r wiring/ardipool/fabrication/extensionBoard-gerbers.zip wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/fabrication/extensionBoard-drill`
 Expected: Gerber and drill files are generated for all required layers and archived.
 
-- [ ] **Step 2: Generate the fabrication BOM**
+- [ ] **Step 2: Generate the schematic export and the controlling order BOM**
 
 Run: `kicad-cli sch export bom --format-preset CSV --output wiring/ardipool/fabrication/extensionBoard-bom.csv wiring/ardipool/extensionBoard.kicad_sch`
-Reconcile the exported BOM with `docs/hardware/ardipool-communication-board/bom.md`. Include reference designators, values, footprints, and quantities.
+Keep this raw CSV unchanged and mark it clearly `SCHEMATIC EXPORT ONLY — NOT FOR ORDERING OR ASSEMBLY` in the fabrication documentation; it is not an unambiguous fabrication/order BOM.
+Create `wiring/ardipool/fabrication/extensionBoard-order-bom.csv` as the controlling order/assembly BOM with orderable connector values, correct quantities, and order-only items (CR1220, DIP-14 socket, Dupont cables, module headers/supports, and M3 hardware as needed). Reconcile it with `docs/hardware/ardipool-communication-board/bom.md`, including reference designators, values, footprints, quantities, F1 fuse quantity 1 plus two Littelfuse 111501 clips, J8–J10 Adafruit 2136, J11 Adafruit 2139, J12 Adafruit 2135, and the U1 DIP-14 socket.
 
 - [ ] **Step 3: Write fabrication notes**
 
-Document board thickness, copper weight, two-layer stackup, M3 holes, and the requirement to verify module footprints against the physical modules before ordering.
+Document board thickness, two-layer stackup, M3 holes, and the requirement to verify module footprints against the physical modules before ordering. Label the 1 oz copper weight explicitly as an assumption requiring confirmation and add an explicit stackup/copper-weight confirmation gate before release. Name `extensionBoard-order-bom.csv` as the controlling order BOM and mark `extensionBoard-bom.csv` as schematic export only. Include the complete hold checklist, with `NE PAS FABRIQUER NI COMMANDER` until every gate is closed:
+- physical module pinouts/bodies/drills for Qoroos ADS1115, TXS0108E, DS3231, TPS76933EVM-127, Littelfuse 111501 clips, U1 DIP-14 socket, and MCP23017 5346 physical pinout/body/drills plus RESET pull-up;
+- relay terminal J12 mechanical cable-entry/keep-out geometry;
+- VIN_5V and BUF_A measurements (VIN_5V at U1 pin 14 and BUF_A low levels ≤ 0,8 V);
+- IN1–IN4 current ≤ 6 mA;
+- no relay switching at power-on, power-down, or reset;
+- I²C capacitance/rise time and ground return;
+- connector pin labels and U1 socket annotation;
+- explicit stackup/copper-weight confirmation;
+- preservation of the 74HC125 symbol value/datasheet override if the symbol is refreshed.
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add wiring/ardipool/fabrication
+git add wiring/ardipool/fabrication/extensionBoard-gerbers.zip wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/fabrication/extensionBoard-drill wiring/ardipool/fabrication/extensionBoard-bom.csv wiring/ardipool/fabrication/extensionBoard-order-bom.csv wiring/ardipool/fabrication/extensionBoard-readme.md docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md
 git commit -m "chore(wiring): export communication board fabrication files"
 ```
 

@@ -11,8 +11,9 @@
 | Fichier | Description |
 |---|---|
 | `extensionBoard-gerbers.zip` | Archive des Gerbers (`extensionBoard-gerbers/`) et du fichier de perçage Excellon (`extensionBoard-drill/extensionBoard.drl`). |
-| `extensionBoard-bom.csv` | Nomenclature exportée depuis `wiring/ardipool/extensionBoard.kicad_sch` avec `kicad-cli sch export bom --format-preset CSV`. |
-| `extensionBoard-readme.md` | Ce document : paramètres PCB, rapprochement de la nomenclature et conditions préalables à la fabrication. |
+| `extensionBoard-bom.csv` | **SCHEMATIC EXPORT ONLY — NOT FOR ORDERING OR ASSEMBLY.** Export brut et non modifié de `wiring/ardipool/extensionBoard.kicad_sch` par `kicad-cli sch export bom --format-preset CSV`. À utiliser uniquement pour le contrôle croisé du schéma. |
+| `extensionBoard-order-bom.csv` | **Nomenclature de commande et d'assemblage de référence (contrôlante).** Contient les valeurs commandables des connecteurs, les quantités correctes et les articles hors schéma (pile, support, câblage Dupont, barrettes de modules, visserie M3). |
+| `extensionBoard-readme.md` | Ce document : paramètres PCB, rapprochement des nomenclatures et conditions préalables à la fabrication. |
 
 Les fichiers source sont `wiring/ardipool/extensionBoard.kicad_sch` et
 `wiring/ardipool/extensionBoard.kicad_pcb`. La référence de commande des modules est
@@ -23,82 +24,114 @@ Les fichiers source sont `wiring/ardipool/extensionBoard.kicad_sch` et
 | Paramètre | Valeur |
 |---|---|
 | Dimensions du contour | 150 × 100 mm (`Edge.Cuts`) |
-| Épaisseur de carte | 1,6 mm |
+| Épaisseur de carte | 1,6 mm (valeur portée par le PCB, à confirmer explicitement) |
 | Nombre de couches | 2 couches cuivre : `F.Cu` (dessus) et `B.Cu` (dessous) |
-| Pile (stackup) | Deux couches signal de 35 µm (1 oz) de cuivre, substrat FR-4 standard ; aucune contrainte d'impédance contrôlée |
+| Pile (stackup) | **Hypothèse à confirmer :** deux couches signal de 35 µm (1 oz) de cuivre, substrat FR-4 standard ; aucune contrainte d'impédance contrôlée |
 | Masques et sérigraphie | Masque de soudure et sérigraphie sur les deux faces ; vias tentés côté avant et arrière (réglage KiCad) |
 | Finition de surface | Finition standard sans plomb (ex. HASL sans plomb) au choix du fabricant ; le fichier de job KiCad n'impose pas de finition |
 | Trous de fixation | 4 × M3 : perçage non métallisé (NPTH) de 3,2 mm sans bague d'annulaire, aux coins (5, 5), (145, 5), (5, 95) et (145, 95) mm |
 | Perçages traversants | Trous PTH de composants et de modules ; voir `extensionBoard.drl` (outils de 0,4 à 2,5 mm) |
 | Finition / taux de remplissage | Zone de masse `B.Cu` remplie ; aucune carte à découper, pas de panélisation demandée |
 
-Remarque : le fichier `.kicad_pcb` ne contient pas de bloc `stackup` détaillé. Les valeurs
-ci-dessus (1,6 mm, FR-4, 1 oz par face) constituent donc l'instruction de fabrication à
-transmettre au fabricant.
+**Hypothèse de pile et de poids cuivre.** Le fichier `.kicad_pcb` ne contient pas de bloc
+`stackup` détaillé, et le fichier `extensionBoard-job.gbrjob` généré par KiCad ne définit
+que des valeurs par défaut (`BoardThickness 1.6`, `Finish None`). Ces fichiers
+n'établissent donc pas une intention de production. Le poids de cuivre de 1 oz (35 µm) par
+face est une **hypothèse de travail à confirmer explicitement** avec le fabricant et le
+donneur d'ordre ; la confirmation du stackup et du poids cuivre est une condition
+préalable à la libération (voir gate 7).
 
-## Rapprochement de la nomenclature
+## Nomenclatures et rapprochement avec `bom.md`
 
-`extensionBoard-bom.csv` contient 29 lignes de composants (29 unités, aucune ligne DNP).
-Les colonnes sont `Refs`, `Value`, `Footprint`, `Qty` et `DNP`. Le rapprochement avec
-`docs/hardware/ardipool-communication-board/bom.md` est le suivant :
+### Export schématique brut — ne pas commander
 
-| Réf. | Valeur (CSV) | Empreinte | Qté | Ligne / référence de `bom.md` |
-|---|---|---|---:|---|
-| C1 | 100nF | `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm` | 1 | Condensateur C1, 100 nF 50 V X7R disque P5,00 |
-| C2 | 10uF | `Capacitor_THT:CP_Radial_D5.0mm_P2.00mm` | 1 | Condensateur C2, 10 µF 25 V électrolytique radial D5 P2,00 |
-| C3 | 100nF | `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm` | 1 | Condensateur C3, 100 nF 50 V X7R disque P5,00 |
-| D1 | 1N5817G | `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal` | 1 | Diode anti-inversion onsemi 1N5817G, DO-41 |
-| F1 | 0217001.MXP | `Fuse:Fuseholder_Clip-5x20mm_Littelfuse_111_Inline_P20.00x5.00mm_D1.05mm_Horizontal` | 1 | Fusible Littelfuse 0217001.MXP 1 A 5×20 mm ; l'empreinte intègre les deux clips 111501 |
-| J1 | Controller | `communicationModules:Controller_1x05` | 1 | Interface universelle 5 broches ; câbles Dupont Adafruit 1954 (1 jeu) |
-| J2 | TPS76933EVM-127 | `communicationModules:TPS76933EVM_127` | 1 | Régulateur 3,3 V TI TPS76933EVM-127 |
-| J3 | MCP23017 5346 | `communicationModules:MCP23017_5346` | 1 | Expandeur Adafruit MCP23017 5346 |
-| J4 | TXS0108E_A_1x11 | `communicationModules:TXS0108E_A_1x11` | 1 | Translation de niveau SparkFun BOB-19626 TXS0108E (rangée A, avec J5) |
-| J5 | TXS0108E_B_1x10 | `communicationModules:TXS0108E_B_1x10` | 1 | Translation de niveau SparkFun BOB-19626 TXS0108E (rangée B, avec J4) |
-| J6 | ADS1115_1x10 | `communicationModules:ADS1115_1x10` | 1 | Module ADS1115 Qoroos 10 broches |
-| J7 | DS3231_1x08 | `communicationModules:DS3231_1x08` | 1 | Breakout Adafruit DS3231 Precision RTC 3013 |
-| J8 | DS18B20 | `communicationModules:Probe_1x03` | 1 | Connecteur sonde Adafruit 2136 (GND/DQ/VDD) |
-| J9 | DS18B20 | `communicationModules:Probe_1x03` | 1 | Connecteur sonde Adafruit 2136 (GND/DQ/VDD) |
-| J10 | DS18B20 | `communicationModules:Probe_1x03` | 1 | Connecteur sonde Adafruit 2136 (GND/DQ/VDD) |
-| J11 | Analog | `communicationModules:Analog_1x05` | 1 | Bornier analogique Adafruit 2139 (A0–A3, GND) |
-| J12 | Relay | `communicationModules:Relay_1x06` | 1 | Bornier relais Adafruit 2135 (GND, IN1–IN4, VCC) |
-| R1 | 2,7k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 2,7 kΩ axial 1/4 W (pull-up OneWire) |
-| R2 | 4,7k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 4,7 kΩ axial 1/4 W (pull-up I²C SDA) |
-| R3 | 4,7k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 4,7 kΩ axial 1/4 W (pull-up I²C SCL) |
-| R4 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up sortie relais IN1) |
-| R5 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up sortie relais IN2) |
-| R6 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up sortie relais IN3) |
-| R7 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up sortie relais IN4) |
-| R8 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up entrée buffer BUF_A1) |
-| R9 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up entrée buffer BUF_A2) |
-| R10 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up entrée buffer BUF_A3) |
-| R11 | 10k | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` | 1 | Résistance 10 kΩ axial 1/4 W (pull-up entrée buffer BUF_A4) |
-| U1 | SN74HC125N | `Package_DIP:DIP-14_W7.62mm` | 1 | Buffer TI SN74HC125N DIP-14 |
+`extensionBoard-bom.csv` est l'export KiCad brut, conservé **inchangé** :
 
-### Correspondance des quantités et éléments hors nomenclature KiCad
+- il contient 29 lignes de symboles (29 unités, aucune ligne DNP) avec les colonnes
+  `Refs`, `Value`, `Footprint`, `Qty`, `DNP` ;
+- ses valeurs sont des valeurs de symboles, pas des références de commande : par exemple
+  J8–J10 valent `DS18B20` (et non des borniers Adafruit 2136), J11 vaut `Analog` (et non
+  un bornier Adafruit 2139), J12 vaut `Relay` (et non un bornier Adafruit 2135), et F1
+  porte une seule ligne pour le fusible et ses deux clips ;
+- il omet les articles qui ne sont pas des symboles du schéma (pile CR1220, support DIP-14,
+  câbles Dupont, barrettes/supports de modules, visserie M3).
 
-- Quantités `bom.md` : 3 connecteurs de sonde = J8, J9, J10 ; 11 résistances = R1 (1 × 2,7 kΩ),
-  R2–R3 (2 × 4,7 kΩ), R4–R11 (8 × 10 kΩ) ; 3 condensateurs = C1, C2, C3.
-- Le breakout TXS0108E unique (1 module SparkFun BOB-19626) est représenté par deux
-  empreintes de connecteur, J4 (rangée A) et J5 (rangée B), sur la même carte.
-- F1 est une seule référence de fusible + porte-fusible : l'empreinte
-  `Fuseholder_Clip-5x20mm_Littelfuse_111_Inline...` porte les deux clips 111501 et le
-  fusible 0217001.MXP. La ligne « Porte-fusible 2 × 111501 » de `bom.md` correspond donc
-  à un seul symbole F1 (quantité 1 dans le CSV).
-- Les éléments de `bom.md` qui ne sont pas des symboles du schéma et n'apparaissent donc pas
-  dans `extensionBoard-bom.csv` sont à commander séparément : pile CR1220 (pour le breakout
-  DS3231 3013), support DIP-14 pour U1 (U1 doit être monté dans un support, pas soudé
-  directement), jeu de connecteurs Dupont Adafruit 1954, ainsi que les barrettes/supports
-  de raccordement 2,54 mm nécessaires aux modules (J1 à J7). Les 4 trous de fixation M3
-  sont exclus de la nomenclature (`exclude_from_bom`).
-- Aucune ligne du CSV n'est marquée DNP : les 29 composants du schéma sont tous montés.
+**Cet export est marqué `SCHEMATIC EXPORT ONLY — NOT FOR ORDERING OR ASSEMBLY`. Il ne doit
+servir ni à commander ni à assembler la carte.**
+
+### Nomenclature de commande contrôlante
+
+`extensionBoard-order-bom.csv` est la **nomenclature de référence pour la commande et
+l'assemblage**. Ses colonnes sont `Item`, `Category`, `Refs`, `Qty`,
+`Orderable part / value`, `Footprint`, `Link`, `Order / assembly notes`. Elle réconcilie
+toutes les lignes de `docs/hardware/ardipool-communication-board/bom.md` :
+
+| Ligne de `bom.md` | Réf. | Qté | Valeur / référence commandable | Empreinte(s) PCB |
+|---|---|---:|---|---|
+| ADS1115 | J6 | 1 | Qoroos ADS1115 4 canaux 10 broches (ASIN `B0DP43DDZG`) | `communicationModules:ADS1115_1x10` |
+| Expandeur relais | J3 | 1 | Adafruit MCP23017 5346 | `communicationModules:MCP23017_5346` |
+| Translation de niveau | J4, J5 | 1 | SparkFun BOB-19626 TXS0108E (un seul module, deux rangées) | `communicationModules:TXS0108E_A_1x11` + `communicationModules:TXS0108E_B_1x10` |
+| Buffer relais | U1 | 1 | TI SN74HC125N, 74HC125 non inverseur, DIP-14 | `Package_DIP:DIP-14_W7.62mm` |
+| RTC | J7 | 1 | Adafruit DS3231 Precision RTC Breakout 3013 | `communicationModules:DS3231_1x08` |
+| Régulateur 3,3 V | J2 | 1 | TI TPS76933EVM-127, module LDO 3,3 V / 100 mA | `communicationModules:TPS76933EVM_127` |
+| Connecteur sondes | J8, J9, J10 | 3 | Adafruit 2136, bornier à vis 3 broches pas 2,54 mm | `communicationModules:Probe_1x03` |
+| Connecteur relais | J12 | 1 | Adafruit 2135, bornier à vis 6 broches pas 2,54 mm | `communicationModules:Relay_1x06` |
+| Connecteur analogique | J11 | 1 | Adafruit 2139, bornier à vis 5 broches pas 2,54 mm | `communicationModules:Analog_1x05` |
+| Pile RTC | J7 | 1 | CR1220 3 V (Adafruit 380), article hors PCB | `N/A` |
+| Fusible | F1 | 1 | Littelfuse 0217001.MXP, 1 A rapide, 5×20 mm | `Fuse:Fuseholder_Clip-5x20mm_Littelfuse_111_Inline_P20.00x5.00mm_D1.05mm_Horizontal` |
+| Porte-fusible | F1 | 2 | Littelfuse 111501, clip 5×20 mm série 111 | même empreinte F1 (les deux clips y sont représentés) |
+| Diode anti-inversion | D1 | 1 | onsemi 1N5817G, Schottky 1 A DO-41 traversante | `Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal` |
+| Condensateurs C1 et C3 | C1, C3 | 2 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | `Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm` |
+| Condensateur C2 | C2 | 1 | 10 µF, 25 V, électrolytique radial, D5 mm, pas 2,00 mm | `Capacitor_THT:CP_Radial_D5.0mm_P2.00mm` |
+| Résistance 2,7 kΩ | R1 | 1 | 2,7 kΩ, 1/4 W, 5 %, axiale | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` |
+| Résistances 4,7 kΩ | R2, R3 | 2 | 4,7 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
+| Résistances 10 kΩ | R4, R5, R6, R7, R8, R9, R10, R11 | 8 | 10 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
+| Connecteurs Dupont | J1 (câblage) | 1 jeu | Adafruit 1954, câbles Dupont femelle/mâle pas 2,54 mm | `N/A` (câblage) |
+| Support U1 | U1 | 1 | Support DIP-14, pas 2,54 mm, largeur 7,62 mm | `N/A` (support monté sur U1, hors nomenclature schéma) |
+
+Articles supplémentaires de la nomenclature de commande, nécessaires à l'assemblage mais
+absents du schéma :
+
+| Article | Réf. | Qté | Valeur / référence commandable | Note |
+|---|---|---:|---|---|
+| Interface contrôleur | J1 | 1 | Barrette mâle 1×5 pas 2,54 mm | Interface universelle GND/VIN_5V/SDA/SCL/DQ ; type à confirmer avec le jeu Dupont. |
+| Barrette module régulateur | J2 | 1 | Barrette mâle 1×3 pas 2,54 mm | Pour le TPS76933EVM-127. |
+| Barrettes module MCP23017 | J3 | 1 jeu | Barrettes mâles 2,54 mm : 2×1×5 + 2×1×8 (26 broches ; 16 pads GND optionnels JP7/JP8) | Vérifier le nombre et la position exacts contre le module physique. |
+| Barrettes module TXS0108E | J4, J5 | 1 jeu | Barrettes mâles 2,54 mm : 1×11 + 1×10 (21 broches) | Deux rangées du même breakout. |
+| Barrette module ADS1115 | J6 | 1 | Barrette mâle 1×10 pas 2,54 mm | Pour le module Qoroos. |
+| Barrette module DS3231 | J7 | 1 | Barrette mâle 1×8 pas 2,54 mm | Pour le breakout Adafruit 3013. |
+| Visserie M3 | MH1, MH2, MH3, MH4 | 4 | Vis + écrou ou entretoise M3 | Pour les 4 trous NPTH de 3,2 mm (`MountingHole_3.2mm_M3`), exclus de la nomenclature schéma. |
+
+Notes de rapprochement :
+
+- Le breakout TXS0108E unique (1 module SparkFun BOB-19626) est représenté sur le PCB par
+  deux empreintes de connecteur, J4 (rangée A, 11 broches) et J5 (rangée B, 10 broches).
+- F1 correspond à **1 fusible Littelfuse 0217001.MXP + 2 clips Littelfuse 111501** pour une
+  seule empreinte PCB ; la nomenclature de commande sépare ces deux lignes (quantités 1
+  et 2).
+- J8–J10 sont trois borniers Adafruit 2136 distincts (un par sonde) ; J11 est un bornier
+  Adafruit 2139 ; J12 est un bornier Adafruit 2135.
+- U1 (SN74HC125N) est monté dans un support DIP-14 ; le support est une ligne
+  `Order-only` de la nomenclature de commande. U1 ne doit jamais être soudé directement.
+- Les quantités de résistances et condensateurs de `bom.md` sont respectées : 1 × 2,7 kΩ
+  (R1), 2 × 4,7 kΩ (R2–R3), 8 × 10 kΩ (R4–R11), 2 × 100 nF (C1, C3), 1 × 10 µF (C2).
+- La pile CR1220, le support DIP-14, le jeu Dupont Adafruit 1954, les barrettes de modules
+  et la visserie M3 sont des lignes `Order-only` de `extensionBoard-order-bom.csv`.
 
 ## Conditions préalables à la fabrication (gates différées)
 
-**La fabrication et la commande du PCB doivent attendre que toutes les conditions
-ci-dessous soient fermées et documentées.** Les fichiers exportés ici ne sont pas
-libérés pour production.
+**La fabrication et la commande du PCB et des composants doivent attendre que toutes les
+conditions ci-dessous soient fermées et documentées.** Chaque point est considéré comme
+ouvert tant qu'une vérification ou mesure n'a pas été enregistrée ; aucun point ne doit être
+présumé fermé. Les fichiers exportés ici ne sont pas libérés pour production.
 
-1. **Vérification physique des modules, empreintes et perçages** avant commande :
+1. **Vérification physique des modules, empreintes et perçages avant commande** :
+   - **MCP23017 Adafruit 5346 (J3)** : vérifier le pinout physique, le corps
+     43,18 × 17,78 mm, les 42 trous d'en-tête (perçages 1,0 mm / pads 1,778 mm), les
+     4 trous de montage de 2,5 mm, l'absence des connecteurs STEMMA QT sur l'empreinte
+     carte fille, l'I²C uniquement par JP5 et laisser A0/A1/A2 ouverts (`0x20`).
+     **Vérifier également le pull-up RESET du module physique** (RESET est laissé non
+     connecté sur la carte fille et doit rester haut via le réseau du module).
    - **ADS1115 Qoroos** : pinout physique des 10 broches, ordre, profondeur/corps du module
      (non vérifiés), perçage, et confirmation du pull-down de la broche ADDR pour l'adresse
      `0x48`.
@@ -116,6 +149,11 @@ libérés pour production.
    - **Support DIP-14 U1** et condensateur C3 : empreinte, orientation et perçage à vérifier
      contre les pièces achetées ; U1 (SN74HC125N) est monté dans un support DIP-14, jamais
      soudé directement.
+   - **Bornier relais J12 — géométrie mécanique d'entrée des câbles et keep-out** :
+     vérifier que les zones d'exclusion (bandes entrée de câble, haut et bas) et le corridor
+     de pads correspondent au bornier Adafruit 2135 physique et au passage des câbles ;
+     confirmer l'orientation et ajuster l'empreinte/les keep-outs puis régénérer les
+     Gerbers si nécessaire.
    - Vérifier également les autres empreintes : diode D1, condensateurs C1/C2, borniers
      sondes/analogique/relais (orientation et profondeur), et la révision physique de la
      carte **JC2432W328C** (CON2 doit exposer IO21/IO22, GPIO16 disponible sur CON1).
@@ -134,6 +172,15 @@ libérés pour production.
    connecteurs (J1, J8–J12 et interfaces modules) et identifier clairement le support U1
    (DIP-14, repère broche 1 et sens de montage). Si cette annotation nécessite une
    modification du PCB ou de la sérigraphie, la reporter puis régénérer les Gerbers.
+7. **Confirmation explicite du stackup et du poids cuivre** : faire confirmer par écrit
+   par le fabricant / donneur d'ordre l'épaisseur 1,6 mm, le stratifié 2 couches FR-4, le
+   poids cuivre de 1 oz (35 µm) par face et la finition de surface. Ces valeurs sont une
+   hypothèse de travail ; ni le `.kicad_pcb` ni le `.gbrjob` ne les imposent comme intention
+   de production. Fermer cette confirmation avant toute commande.
+8. **Préservation de la surcharge du symbole 74HC125** : si le symbole 74HC125 (U1) est
+   rafraîchi ou mis à jour dans KiCad, préserver la surcharge `Value = SN74HC125N` et
+   `Datasheet = https://www.ti.com/lit/ds/symlink/sn74hc125.pdf` (ne pas revenir au
+   symbole générique 74LS125), puis revérifier l'ERC et la nomenclature.
 
 ## Régénération des fichiers
 
@@ -146,6 +193,12 @@ kicad-cli pcb export drill --output wiring/ardipool/fabrication/extensionBoard-d
 zip -r wiring/ardipool/fabrication/extensionBoard-gerbers.zip wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/fabrication/extensionBoard-drill
 kicad-cli sch export bom --format-preset CSV --output wiring/ardipool/fabrication/extensionBoard-bom.csv wiring/ardipool/extensionBoard.kicad_sch
 ```
+
+La commande `kicad-cli` ci-dessus régénère **uniquement l'export schématique brut**
+`extensionBoard-bom.csv`, qui reste marqué `SCHEMATIC EXPORT ONLY — NOT FOR ORDERING OR
+ASSEMBLY`. La nomenclature de commande `extensionBoard-order-bom.csv` est éditée
+manuellement et doit être revérifiée contre le schéma et `bom.md` à chaque modification du
+PCB ou des modules ; elle n'est jamais écrasée par `kicad-cli`.
 
 Le PCB doit d'abord passer le DRC KiCad sans violation bloquante et le schéma l'ERC sans
 violation bloquante avant toute régénération destinée à la fabrication.
