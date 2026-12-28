@@ -83,7 +83,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 
 | Bloc | Module / composant | Rôle |
 |---|---|---|
-| Relais | breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, adresse `0x20` | Quatre sorties GPA0 à GPA3 pour les relais ; GPA4 à GPA15 disponibles |
+| Relais | breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, adresse `0x20` | Quatre sorties GPA0 à GPA3 pour les relais ; GPA4 à GPA7 et GPB0 à GPB7 disponibles |
 | Adaptation logique | breakout TXS0108E | Conversion 3,3 V vers 5 V pour les entrées du module relais |
 | Pression/analogique | module ADS1115 Qoroos 10 broches | Quatre entrées analogiques, adresse par défaut `0x48` |
 | Horloge | module DS3231 ZS-042 avec CR2032 ou breakout Adafruit 3013 avec CR1220 | RTC I²C, adresse `0x68` |

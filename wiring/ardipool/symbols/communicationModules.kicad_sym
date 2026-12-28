@@ -1415,7 +1415,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "MCP23008_GPIO_1x10"
+	(symbol "MCP23017_5346"
 		(pin_names
 			(offset 0.762)
 		)
@@ -1425,7 +1425,7 @@
 		(in_pos_files yes)
 		(duplicate_pin_numbers_are_jumpers no)
 		(property "Reference" "J"
-			(at 6.35 13.97 0)
+			(at 6.35 18 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1434,8 +1434,8 @@
 				)
 			)
 		)
-		(property "Value" "MCP23008_GPIO_1x10"
-			(at 6.35 -13.97 0)
+		(property "Value" "MCP23017_5346"
+			(at 6.35 -18 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -1444,7 +1444,7 @@
 				)
 			)
 		)
-		(property "Footprint" "communicationModules:MCP23008_GPIO_1x10"
+		(property "Footprint" "communicationModules:MCP23017_5346"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1455,7 +1455,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "http://www.bitwizard.nl/shop/IO-Expander"
+		(property "Datasheet" "https://www.adafruit.com/product/5346"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1466,7 +1466,7 @@
 				)
 			)
 		)
-		(property "Description" "BitWizard IO-Expander GPIO header; GP4-GP7 available; 10-pin order is UNVERIFIED; manufacturer board is 50 x 25 mm with 3 mm mounting holes on 44 x 19 mm pitch; verify pin order, body, row spacing and drill on physical board before Task 7"
+		(property "Description" "Adafruit MCP23017 STEMMA QT/Qwiic 5346; 3 V or 5 V power and level-shifted SDA/SCL; default I2C address 0x20. Unit 1 is the 26-pin logical header (JP5/JP1/JP2/JP6); units 2 and 3 are CONN4/CONN3 STEMMA QT connectors with MT1/MT2 tied to GND. GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes, both JST_SH4 connectors and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Source: https://github.com/adafruit/Adafruit-MCP23017-PCB"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1477,7 +1477,7 @@
 				)
 			)
 		)
-		(property "ki_keywords" "connector module breakout 2.54mm"
+		(property "ki_keywords" "MCP23017 GPIO expander STEMMA QT Qwiic 0x20 3V 5V"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1488,7 +1488,7 @@
 				)
 			)
 		)
-		(property "ki_fp_filters" "communicationModules:*"
+		(property "ki_fp_filters" "communicationModules:MCP23017_5346"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1499,10 +1499,10 @@
 				)
 			)
 		)
-		(symbol "MCP23008_GPIO_1x10_1_1"
+		(symbol "MCP23017_5346_1_1"
 			(rectangle
-				(start 0 12.7)
-				(end 12.7 -12.7)
+				(start 0 16.51)
+				(end 12.7 -16.51)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -1511,8 +1511,16 @@
 					(type background)
 				)
 			)
+			(text "26 logical header pins"
+				(at 6.35 0 0)
+				(effects
+					(font
+						(size 1.0 1.0)
+					)
+				)
+			)
 			(pin passive line
-				(at -5.08 11.43 0)
+				(at -5.08 15.24 0)
 				(length 5.08)
 				(name "VCC"
 					(effects
@@ -1530,9 +1538,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 8.89 0)
+				(at -5.08 12.7 0)
 				(length 5.08)
-				(name "GP7"
+				(name "GND"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1548,9 +1556,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 6.35 0)
+				(at -5.08 10.16 0)
 				(length 5.08)
-				(name "GP6"
+				(name "SCL"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1566,9 +1574,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 3.81 0)
+				(at -5.08 7.62 0)
 				(length 5.08)
-				(name "GP5"
+				(name "SDA"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1584,9 +1592,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 1.27 0)
+				(at -5.08 5.08 0)
 				(length 5.08)
-				(name "GP4"
+				(name "RESET"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1602,9 +1610,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -1.27 0)
+				(at -5.08 2.54 0)
 				(length 5.08)
-				(name "GP3"
+				(name "INTA"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1620,9 +1628,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -3.81 0)
+				(at -5.08 0 0)
 				(length 5.08)
-				(name "GP2"
+				(name "INTB"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1638,9 +1646,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -6.35 0)
+				(at -5.08 -2.54 0)
 				(length 5.08)
-				(name "GP1"
+				(name "A0"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1656,9 +1664,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -8.89 0)
+				(at -5.08 -5.08 0)
 				(length 5.08)
-				(name "GP0"
+				(name "A1"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1674,9 +1682,9 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -11.43 0)
+				(at -5.08 -7.62 0)
 				(length 5.08)
-				(name "GND"
+				(name "A2"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1691,97 +1699,299 @@
 					)
 				)
 			)
-		)
-		(embedded_fonts no)
-	)
-	(symbol "MCP23008_I2C_1x04"
-		(pin_names
-			(offset 0.762)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "J"
-			(at 6.35 6.35 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
+			(pin passive line
+				(at -5.08 -10.16 0)
+				(length 5.08)
+				(name "GPA0"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "11"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -12.7 0)
+				(length 5.08)
+				(name "GPA1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "12"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -15.24 0)
+				(length 5.08)
+				(name "GPA2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "13"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 15.24 180)
+				(length 5.08)
+				(name "GPA3"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "14"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 12.7 180)
+				(length 5.08)
+				(name "GPA4"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "15"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 10.16 180)
+				(length 5.08)
+				(name "GPA5"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "16"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 7.62 180)
+				(length 5.08)
+				(name "GPA6"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "17"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 5.08 180)
+				(length 5.08)
+				(name "GPA7"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "18"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 2.54 180)
+				(length 5.08)
+				(name "GPB0"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "19"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 0 180)
+				(length 5.08)
+				(name "GPB1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "20"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -2.54 180)
+				(length 5.08)
+				(name "GPB2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "21"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -5.08 180)
+				(length 5.08)
+				(name "GPB3"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "22"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -7.62 180)
+				(length 5.08)
+				(name "GPB4"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "23"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -10.16 180)
+				(length 5.08)
+				(name "GPB5"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "24"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -12.7 180)
+				(length 5.08)
+				(name "GPB6"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "25"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 17.78 -15.24 180)
+				(length 5.08)
+				(name "GPB7"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "26"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
 				)
 			)
 		)
-		(property "Value" "MCP23008_I2C_1x04"
-			(at 6.35 -6.35 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" "communicationModules:MCP23008_I2C_1x04"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "https://bitwizard.nl/wiki/index.php/I2C_connector_pinout"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "BitWizard manufacturer I2C order: 1 GND, 2 SDA, 3 SCK, 4 VCC; manufacturer labels VCC as 5 V. Do NOT assume 3.3 V compatibility; verify the physical board supply requirement before connecting to 3V3. Verify body, row spacing and drill before Task 7"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "connector module breakout 2.54mm"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_fp_filters" "communicationModules:*"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "MCP23008_I2C_1x04_1_1"
+		(symbol "MCP23017_5346_2_1"
 			(rectangle
-				(start 0 5.08)
-				(end 12.7 -5.08)
+				(start 0 8.89)
+				(end 12.7 -8.89)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -1790,8 +2000,16 @@
 					(type background)
 				)
 			)
+			(text "CONN4 STEMMA QT"
+				(at 6.35 0 0)
+				(effects
+					(font
+						(size 1.0 1.0)
+					)
+				)
+			)
 			(pin passive line
-				(at -5.08 3.81 0)
+				(at -5.08 6.35 0)
 				(length 5.08)
 				(name "GND"
 					(effects
@@ -1800,7 +2018,25 @@
 						)
 					)
 				)
-				(number "1"
+				(number "27"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 3.81 0)
+				(length 5.08)
+				(name "VCC"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "28"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1818,7 +2054,7 @@
 						)
 					)
 				)
-				(number "2"
+				(number "29"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1829,14 +2065,14 @@
 			(pin passive line
 				(at -5.08 -1.27 0)
 				(length 5.08)
-				(name "SCK"
+				(name "SCL"
 					(effects
 						(font
 							(size 1.0 1.0)
 						)
 					)
 				)
-				(number "3"
+				(number "30"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1847,6 +2083,81 @@
 			(pin passive line
 				(at -5.08 -3.81 0)
 				(length 5.08)
+				(name "MT1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "31"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -6.35 0)
+				(length 5.08)
+				(name "MT2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "32"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+		)
+		(symbol "MCP23017_5346_3_1"
+			(rectangle
+				(start 0 8.89)
+				(end 12.7 -8.89)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(text "CONN3 STEMMA QT"
+				(at 6.35 0 0)
+				(effects
+					(font
+						(size 1.0 1.0)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 6.35 0)
+				(length 5.08)
+				(name "GND"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "33"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 3.81 0)
+				(length 5.08)
 				(name "VCC"
 					(effects
 						(font
@@ -1854,7 +2165,79 @@
 						)
 					)
 				)
-				(number "4"
+				(number "34"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 1.27 0)
+				(length 5.08)
+				(name "SDA"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "35"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -1.27 0)
+				(length 5.08)
+				(name "SCL"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "36"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -3.81 0)
+				(length 5.08)
+				(name "MT1"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "37"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -6.35 0)
+				(length 5.08)
+				(name "MT2"
+					(effects
+						(font
+							(size 1.0 1.0)
+						)
+					)
+				)
+				(number "38"
 					(effects
 						(font
 							(size 1.0 1.0)

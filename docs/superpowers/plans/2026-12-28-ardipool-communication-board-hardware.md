@@ -4,16 +4,16 @@
 
 **Goal:** Produire le schéma KiCad complet, le PCB 2 couches et la documentation de la carte fille de communication, avec une nomenclature de pièces commandables.
 
-**Architecture:** Une carte fille unique utilise des modules prêts à l’emploi et un expandeur MCP23008 pour les quatre relais. Deux adaptateurs de câbles permettent d’utiliser l’ArduiTouch ou le JC2432W328C sans modifier le module 4 relais.
+**Architecture:** Une carte fille unique utilise des modules prêts à l’emploi et un expandeur MCP23017 pour les quatre relais. Deux adaptateurs de câbles permettent d’utiliser l’ArduiTouch ou le JC2432W328C sans modifier le module 4 relais.
 
-**Tech Stack:** KiCad 10.0.9, modules ADS1115/DS3231/MCP23008/TXS0108E, connecteurs 2,54 mm, documentation Markdown.
+**Tech Stack:** KiCad 10.0.9, modules ADS1115/DS3231/MCP23017/TXS0108E, connecteurs 2,54 mm, documentation Markdown.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-ardipool-communication-board-design.md`
 
 ## Global Constraints
 
 - Une seule carte fille de communication est produite ; le module 4 relais existant reste inchangé.
-- Les relais sont commandés par MCP23008 à l’adresse I²C `0x20`.
+- Les relais sont commandés par MCP23017 à l’adresse I²C `0x20`.
 - ADS1115 reste à l’adresse `0x48` et la pression utilise A3.
 - DS3231 utilise l’adresse `0x68`.
 - ArduiTouch utilise OneWire GPIO25, SDA GPIO26 et SCL GPIO27.
@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-- **Relais activé au reset :** les sorties GP0 à GP3 et les pull-ups 5 V doivent maintenir tous les relais off ; tester avec le firmware et à l’oscilloscope/multimètre.
+- **Relais activé au reset :** les sorties GPA0 à GPA3 et les pull-ups 5 V doivent maintenir tous les relais off ; tester avec le firmware et à l’oscilloscope/multimètre.
 - **Conflit d’adresses I²C :** le scan doit trouver `0x20`, `0x48` et `0x68` sans autre périphérique inattendu sur le bus de la carte fille.
 - **Révision JC2432W328C incompatible :** CON2 doit exposer IO21/IO22 et CON1 doit exposer IO16 avant toute connexion ; documenter le résultat de la vérification physique.
 - **Sonde câblée à l’envers :** chaque connecteur 3 points doit être testé avec GND/DQ/VDD avant d’alimenter les sondes.
@@ -47,7 +47,7 @@
 | Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
 |---|---:|---|---|---|
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
-| Expandeur relais | 1 | BitWizard IO-Expander, version I²C MCP23008 | http://www.bitwizard.nl/shop/IO-Expander | Module avec connecteurs ; régler les cavaliers d’adresse pour `0x20` et vérifier le pinout avant soudure. |
+| Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | Fonctionne en 3 V ou 5 V avec SDA/SCL level-shiftés ; adresse par défaut `0x20` ; connecter directement au 3V3 régulé et laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
 | Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |
@@ -66,7 +66,7 @@ Add a note stating that Adafruit 3013 is the preferred ready-made DS3231 module.
 
 - [x] **Step 3: Validate the BOM against the spec**
 
-Run: `grep -E "MCP23008|ADS1115|DS3231|TXS0108E|0x20|0x48|0x68" docs/hardware/ardipool-communication-board/bom.md`
+Run: `grep -E "MCP23017|ADS1115|DS3231|TXS0108E|0x20|0x48|0x68" docs/hardware/ardipool-communication-board/bom.md`
 Expected: all required modules and addresses are present, with no bare IC listed as a ready-made module.
 
 - [x] **Step 4: Commit**
@@ -85,6 +85,8 @@ git commit -m "docs: add ardipool communication board bill of materials"
 - Modify: `wiring/ardipool/sym-lib-table`
 - Modify: `wiring/ardipool/fp-lib-table`
 - Modify: `docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md`
+- Modify: `docs/hardware/ardipool-communication-board/bom.md`
+- Modify: `docs/superpowers/specs/2026-12-28-ardipool-communication-board-design.md` for the GPA/GPB naming consistency correction only
 
 **Interfaces:**
 - Consumes: the module references and pinouts from Task 1.
@@ -99,7 +101,7 @@ Copy the structure of `ardipool.kicad_pro` to `extensionBoard.kicad_pro`, change
 Create the symbol library and the modern `communicationModules.pretty/` footprint directory, with one `.kicad_mod` file per footprint, and register them in `sym-lib-table` and `fp-lib-table` using `${KIPRJMOD}` paths and KiCad library types. Do not use a legacy single-file footprint library. Define connector symbols for the universal controller header, three-pin probe headers, five-pin analog header, six-pin relay header, and module breakout headers, with courtyard geometry in every footprint.
 
 Review requirements:
-- BitWizard I²C pin order is 1 GND, 2 SDA, 3 SCK, 4 VCC. The manufacturer labels VCC as 5 V; document and perform a physical 3.3 V/5 V compatibility check rather than assuming the design's 3.3 V supply is compatible. The 10-pin GPIO order remains unverified until checked on the physical board.
+- Use Adafruit MCP23017 STEMMA QT/Qwiic `5346`, documented for 3 V or 5 V operation with level-shifted SDA/SCL and default address `0x20`. Connect it directly to regulated 3V3. Use the manufacturer PCB files for the multi-unit symbol's 26 logical header pins and two STEMMA QT connectors, and for the combined module footprint geometry. Route GPA0–GPA3 to the relays and leave GPA4–GPA7 and GPB0–GPB7 available. Use these manufacturer port names consistently throughout the plan, BOM, specification, and KiCad libraries.
 - Use Adafruit outline depths of 8 mm (3-pin), 8.5 mm (5-pin), and 9 mm (6-pin), with suitable courtyards. Verify terminal orientation and drills against the physical revision.
 - Before Task 7, verify module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and physical parts; add any required module-body keep-outs beyond the header courtyards.
 
@@ -111,7 +113,7 @@ Expected: KiCad loads the project and libraries; any remaining ERC findings are 
 - [x] **Step 4: Commit**
 
 ```bash
-git add docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints/communicationModules.pretty wiring/ardipool/sym-lib-table wiring/ardipool/fp-lib-table
+git add docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md docs/superpowers/specs/2026-12-28-ardipool-communication-board-design.md docs/hardware/ardipool-communication-board/bom.md wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints/communicationModules.pretty wiring/ardipool/sym-lib-table wiring/ardipool/fp-lib-table
 git commit -m "chore(wiring): prepare communication board KiCad project"
 ```
 
@@ -135,7 +137,7 @@ Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in 
 
 - [ ] **Step 3: Add power distribution**
 
-Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 to the MCP23008 only after the physical BitWizard 3.3 V/5 V compatibility check passes; otherwise stop and resolve the supply architecture before proceeding. Connect regulated 3V3 to the ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
+Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 directly to the Adafruit MCP23017 `5346` VIN and its GND to the common ground; its level-shifted SDA/SCL connect directly to the 3.3 V I²C bus. Connect regulated 3V3 to the ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
 
 - [ ] **Step 4: Validate the power netlist**
 
@@ -156,11 +158,11 @@ git commit -m "feat(wiring): add communication board power and controller interf
 
 **Interfaces:**
 - Consumes: `3V3`, `GND`, `SDA`, `SCL`, and `DQ` from Task 3.
-- Produces: MCP23008, ADS1115, DS3231, analog, and probe connectors with verified addresses.
+- Produces: MCP23017, ADS1115, DS3231, analog, and probe connectors with verified addresses.
 
-- [ ] **Step 1: Connect the MCP23008 breakout**
+- [ ] **Step 1: Connect the MCP23017 breakout**
 
-After the physical BitWizard 3.3 V/5 V compatibility check passes, connect its I²C pins to SDA/SCL using the manufacturer order 1 GND, 2 SDA, 3 SCK, 4 VCC, and its supply to 3V3/GND. If compatibility is not confirmed, stop and resolve the supply architecture. Configure its address inputs for `0x20`. Verify the 10-pin GPIO order on the physical board before routing GP0 to TXS0108E A1, GP1 to A2, GP2 to A3, and GP3 to A4. Leave GP4 to GP7 available on a labeled header.
+Connect the Adafruit MCP23017 `5346` directly to regulated 3V3/GND and to SDA/SCL using either STEMMA QT connector or JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). Both STEMMA QT connectors share the same I²C bus; tie their MT1/MT2 mounting pads to GND as on the manufacturer board. Leave A0/A1/A2 open for the default `0x20` address. Leave RESET, INTA and INTB unconnected with intentional no-connect markers; the manufacturer network provides the reset pull-up. Route GPA0 to TXS0108E A1, GPA1 to A2, GPA2 to A3, and GPA3 to A4. Leave GPA4–GPA7 and GPB0–GPB7 available on the logical header.
 
 - [ ] **Step 2: Connect the ADS1115 Qoroos module**
 
@@ -181,7 +183,7 @@ Place one 4,7 kΩ resistor from SDA to 3V3 and one from SCL to 3V3. Keep the pul
 - [ ] **Step 6: Validate addresses and connections**
 
 Run: `kicad-cli sch export netlist --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-i2c.net wiring/ardipool/extensionBoard.kicad_sch`
-Expected: MCP23008 is `0x20`, ADS1115 is `0x48`, DS3231 is `0x68`, and all three probe connectors share the same DQ net.
+Expected: MCP23017 is `0x20`, ADS1115 is `0x48`, DS3231 is `0x68`, and all three probe connectors share the same DQ net.
 
 - [ ] **Step 7: Commit**
 
@@ -196,12 +198,12 @@ git commit -m "feat(wiring): connect communication board sensors and I2C expande
 - Modify: `wiring/ardipool/extensionBoard.kicad_sch`
 
 **Interfaces:**
-- Consumes: MCP23008 GP0 to GP3 and power nets from Tasks 3 and 4.
+- Consumes: MCP23017 GPA0 to GPA3 and power nets from Tasks 3 and 4.
 - Produces: TXS0108E B1 to B4 connected to the six-pin relay connector.
 
 - [ ] **Step 1: Connect the TXS0108E breakout**
 
-Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23008 GP0 to GP3. Connect B1 to B4 to relay IN1 to IN4. Tie unused A5 to A8 and B5 to B8 to GND.
+Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23017 GPA0 to GPA3. Connect B1 to B4 to relay IN1 to IN4. Tie unused A5 to A8 and B5 to B8 to GND.
 
 - [ ] **Step 2: Add relay-off pull-ups**
 
@@ -214,7 +216,7 @@ Create a six-pin terminal with pin 1 GND, pin 2 IN1, pin 3 IN2, pin 4 IN3, pin 5
 - [ ] **Step 4: Validate the relay netlist**
 
 Run: `kicad-cli sch export netlist --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-relay.net wiring/ardipool/extensionBoard.kicad_sch`
-Expected: each MCP23008 output reaches exactly one TXS0108E A input and one relay input, with no direct connection to mains contacts.
+Expected: each MCP23017 output reaches exactly one TXS0108E A input and one relay input, with no direct connection to mains contacts.
 
 - [ ] **Step 5: Commit**
 
@@ -257,11 +259,11 @@ git commit -m "fix(wiring): validate communication board schematic"
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
 
-**Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. In particular, the BitWizard 10-pin GPIO order and the manufacturer-5 V versus design-3.3 V supply compatibility remain physical checks; do not guess them. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
+**Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. The Adafruit MCP23017 `5346` combined footprint uses the manufacturer PCB geometry: 43.18 × 17.78 mm outline with a 0.5 mm courtyard, 26 logical header signals, 16 optional ground pads jumpered to GND, two JST-SH4 STEMMA QT connectors, and four 2.5 mm mounting holes. Header drills are 1.0 mm with 1.778 mm pads; STEMMA signal pads are 1.55 × 0.60 mm and mounting pads are 1.80 × 1.20 mm. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
 
 - [ ] **Step 1: Import the schematic and place modules**
 
-Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23008, TXS0108E, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
+Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23017, TXS0108E, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
 
 - [ ] **Step 2: Add board outline and mounting holes**
 
@@ -273,7 +275,7 @@ Use a ground zone on the bottom layer and wider tracks for VIN_5V and 3V3. Keep 
 
 - [ ] **Step 4: Route signals**
 
-Route SDA/SCL as a short paired bus, DQ away from relay switching lines, and the four MCP23008-to-TXS0108E connections without crossing. Use through-hole pads for all module headers and terminal blocks.
+Route SDA/SCL as a short paired bus, DQ away from relay switching lines, and the four MCP23017-to-TXS0108E connections without crossing. Use through-hole pads for module pin headers and terminal blocks; preserve the manufacturer SMD geometry for the two STEMMA QT connectors in the combined MCP23017 footprint.
 
 - [ ] **Step 5: Run DRC**
 
@@ -343,7 +345,7 @@ Include the universal five-pin controller header, the ArduiTouch adapter, the JC
 
 - [ ] **Step 3: Write assembly instructions**
 
-Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23008 address jumpers, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
+Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` direct 3V3 connection and default `0x20` address jumpers left open, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
 
 - [ ] **Step 4: Write test procedures**
 
