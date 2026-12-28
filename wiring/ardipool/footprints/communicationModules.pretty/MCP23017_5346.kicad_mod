@@ -3,8 +3,8 @@
 	(generator "communicationModules-generator")
 	(generator_version "1.0")
 	(layer "F.Cu")
-	(descr "Adafruit MCP23017 STEMMA QT/Qwiic 5346; 3 V or 5 V power and level-shifted SDA/SCL; default I2C address 0x20. Unit 1 is the 26-pin logical header (JP5/JP1/JP2/JP6); units 2 and 3 are CONN4/CONN3 STEMMA QT connectors with MT1/MT2 tied to GND. GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes, both JST_SH4 connectors and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Source: https://github.com/adafruit/Adafruit-MCP23017-PCB")
-	(tags "MCP23017 Adafruit 5346 STEMMA QT Qwiic module courtyard")
+	(descr "Adafruit MCP23017 5346; 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3; default I2C address 0x20. I2C connects only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). Onboard connectors are intentionally omitted from this daughter-board footprint. The single symbol unit is the 26-pin logical header (JP5/JP1/JP2/JP6). GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined through-hole footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Pin names, header labels and pin-1 markers are included. Source: https://github.com/adafruit/Adafruit-MCP23017-PCB")
+	(tags "MCP23017 Adafruit 5346 through-hole module courtyard pin-1")
 	(property "Reference" "REF**"
 		(at 0 -10 0)
 		(layer "F.SilkS")
@@ -36,7 +36,7 @@
 			)
 		)
 	)
-	(property "Description" "Adafruit MCP23017 STEMMA QT/Qwiic 5346; 3 V or 5 V power and level-shifted SDA/SCL; default I2C address 0x20. Unit 1 is the 26-pin logical header (JP5/JP1/JP2/JP6); units 2 and 3 are CONN4/CONN3 STEMMA QT connectors with MT1/MT2 tied to GND. GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes, both JST_SH4 connectors and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Source: https://github.com/adafruit/Adafruit-MCP23017-PCB"
+	(property "Description" "Adafruit MCP23017 5346; 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3; default I2C address 0x20. I2C connects only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). Onboard connectors are intentionally omitted from this daughter-board footprint. The single symbol unit is the 26-pin logical header (JP5/JP1/JP2/JP6). GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined through-hole footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Pin names, header labels and pin-1 markers are included. Source: https://github.com/adafruit/Adafruit-MCP23017-PCB"
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
@@ -47,7 +47,7 @@
 			)
 		)
 	)
-	(attr through_hole smd)
+	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers yes)
 	(fp_rect
 		(start -21.59 -8.89)
@@ -88,6 +88,548 @@
 				(thickness 0.15)
 			)
 		)
+	)
+
+	(fp_text user "1 VCC"
+		(at -15.24 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at -12.7 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "3 SCL"
+		(at -10.16 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "4 SDA"
+		(at -7.62 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "5 RESET"
+		(at -5.08 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "6 INTA"
+		(at -15.24 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "7 INTB"
+		(at -12.7 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "8 A0"
+		(at -10.16 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "9 A1"
+		(at -7.62 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "10 A2"
+		(at -5.08 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "11 GPA0"
+		(at -2.54 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "12 GPA1"
+		(at 0 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "13 GPA2"
+		(at 2.54 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "14 GPA3"
+		(at 5.08 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "15 GPA4"
+		(at 7.62 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "16 GPA5"
+		(at 10.16 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "17 GPA6"
+		(at 12.7 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "18 GPA7"
+		(at 15.24 7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "19 GPB0"
+		(at 15.24 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "20 GPB1"
+		(at 12.7 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "21 GPB2"
+		(at 10.16 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "22 GPB3"
+		(at 7.62 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "23 GPB4"
+		(at 5.08 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "24 GPB5"
+		(at 2.54 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "25 GPB6"
+		(at 0 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "26 GPB7"
+		(at -2.54 -7.2 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at -2.54 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 0 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 2.54 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 5.08 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 7.62 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 10.16 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 12.7 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 15.24 -4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at -2.54 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 0 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 2.54 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 5.08 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 7.62 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 10.16 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 12.7 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "2 GND"
+		(at 15.24 4.66 90)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.45 0.45)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP5 control"
+		(at -15.24 8 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP1 IRQ/address"
+		(at -15.24 -8 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP2 GPA"
+		(at -2.54 8 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP6 GPB"
+		(at 15.24 -8 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP8 GND"
+		(at -2.54 4.9 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+	(fp_text user "JP7 GND"
+		(at -2.54 -4.9 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.6 0.6)
+				(thickness 0.08)
+			)
+		)
+	)
+
+	(fp_circle
+		(center -16.51 6.35)
+		(end -16.26 6.35)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_circle
+		(center -16.51 -6.35)
+		(end -16.26 -6.35)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_circle
+		(center -3.81 6.35)
+		(end -3.56 6.35)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_circle
+		(center 16.51 -6.35)
+		(end 16.76 -6.35)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_circle
+		(center -3.81 -3.81)
+		(end -3.56 -3.81)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+	)
+	(fp_circle
+		(center -3.81 3.81)
+		(end -3.56 3.81)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
 	)
 	(pad "1" thru_hole circle
 		(at -15.24 6.35)
@@ -381,78 +923,6 @@
 		(size 1.778 1.778)
 		(drill 1)
 		(layers "*.Cu" "*.Mask")
-		(remove_unused_layers no)
-	)
-	(pad "28" smd rect
-		(at -16.409 -0.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "29" smd rect
-		(at -16.409 0.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "27" smd rect
-		(at -16.409 -1.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "30" smd rect
-		(at -16.409 1.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "31" smd rect
-		(at -20.309 -2.8)
-		(size 1.8 1.2)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "32" smd rect
-		(at -20.309 2.8)
-		(size 1.8 1.2)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "34" smd rect
-		(at 16.409 0.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "35" smd rect
-		(at 16.409 -0.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "33" smd rect
-		(at 16.409 1.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "36" smd rect
-		(at 16.409 -1.5)
-		(size 1.55 0.6)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "37" smd rect
-		(at 20.309 2.8)
-		(size 1.8 1.2)
-		(layers "F.Cu" "F.Mask" "F.Paste")
-		(remove_unused_layers no)
-	)
-	(pad "38" smd rect
-		(at 20.309 -2.8)
-		(size 1.8 1.2)
-		(layers "F.Cu" "F.Mask" "F.Paste")
 		(remove_unused_layers no)
 	)
 	(pad "" thru_hole circle

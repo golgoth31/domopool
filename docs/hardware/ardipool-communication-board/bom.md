@@ -3,7 +3,7 @@
 | Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
 |---|---:|---|---|---|
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
-| Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | Fonctionne en 3 V ou 5 V avec SDA/SCL level-shiftés ; adresse par défaut `0x20` ; connecter directement au 3V3 régulé et laisser A0/A1/A2 ouverts. |
+| Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
 | Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |

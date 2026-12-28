@@ -1466,7 +1466,7 @@
 				)
 			)
 		)
-		(property "Description" "Adafruit MCP23017 STEMMA QT/Qwiic 5346; 3 V or 5 V power and level-shifted SDA/SCL; default I2C address 0x20. Unit 1 is the 26-pin logical header (JP5/JP1/JP2/JP6); units 2 and 3 are CONN4/CONN3 STEMMA QT connectors with MT1/MT2 tied to GND. GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes, both JST_SH4 connectors and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Source: https://github.com/adafruit/Adafruit-MCP23017-PCB"
+		(property "Description" "Adafruit MCP23017 5346; 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3; default I2C address 0x20. I2C connects only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). Onboard connectors are intentionally omitted from this daughter-board footprint. The single symbol unit is the 26-pin logical header (JP5/JP1/JP2/JP6). GPA0-GPA3 drive relays; GPA4-GPA7 and GPB0-GPB7 remain available. Combined through-hole footprint uses Adafruit PCB geometry: 43.18 x 17.78 mm outline, 0.5 mm courtyard, all 42 header holes and four unconnected 2.5 mm mounting holes. JP7/JP8 optional ground pads are jumper pads sharing logical pin 2 (GND). Pin names, header labels and pin-1 markers are included. Source: https://github.com/adafruit/Adafruit-MCP23017-PCB"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1477,7 +1477,7 @@
 				)
 			)
 		)
-		(property "ki_keywords" "MCP23017 GPIO expander STEMMA QT Qwiic 0x20 3V 5V"
+		(property "ki_keywords" "MCP23017 GPIO expander 0x20 3V 5V JP5 through-hole"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1511,7 +1511,7 @@
 					(type background)
 				)
 			)
-			(text "26 logical header pins"
+			(text "26 header pins; I2C via JP5"
 				(at 6.35 0 0)
 				(effects
 					(font
@@ -1980,264 +1980,6 @@
 					)
 				)
 				(number "26"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-		)
-		(symbol "MCP23017_5346_2_1"
-			(rectangle
-				(start 0 8.89)
-				(end 12.7 -8.89)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(text "CONN4 STEMMA QT"
-				(at 6.35 0 0)
-				(effects
-					(font
-						(size 1.0 1.0)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 6.35 0)
-				(length 5.08)
-				(name "GND"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "27"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 3.81 0)
-				(length 5.08)
-				(name "VCC"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "28"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 1.27 0)
-				(length 5.08)
-				(name "SDA"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "29"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -1.27 0)
-				(length 5.08)
-				(name "SCL"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "30"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -3.81 0)
-				(length 5.08)
-				(name "MT1"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "31"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -6.35 0)
-				(length 5.08)
-				(name "MT2"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "32"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-		)
-		(symbol "MCP23017_5346_3_1"
-			(rectangle
-				(start 0 8.89)
-				(end 12.7 -8.89)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(text "CONN3 STEMMA QT"
-				(at 6.35 0 0)
-				(effects
-					(font
-						(size 1.0 1.0)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 6.35 0)
-				(length 5.08)
-				(name "GND"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "33"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 3.81 0)
-				(length 5.08)
-				(name "VCC"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "34"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 1.27 0)
-				(length 5.08)
-				(name "SDA"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "35"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -1.27 0)
-				(length 5.08)
-				(name "SCL"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "36"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -3.81 0)
-				(length 5.08)
-				(name "MT1"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "37"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 -6.35 0)
-				(length 5.08)
-				(name "MT2"
-					(effects
-						(font
-							(size 1.0 1.0)
-						)
-					)
-				)
-				(number "38"
 					(effects
 						(font
 							(size 1.0 1.0)

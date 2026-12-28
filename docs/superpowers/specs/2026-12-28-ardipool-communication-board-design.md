@@ -93,7 +93,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 
 Les empreintes PCB seront des connecteurs/modules à pas de 2,54 mm ou des borniers. Les circuits intégrés ne seront pas soudés directement sur la carte fille.
 
-L'expandeur retenu est le breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, documenté pour fonctionner en 3 V ou 5 V avec SDA/SCL level-shiftés et adresse I²C par défaut `0x20`. Cette référence remplace le module BitWizard pour supprimer l'ambiguïté d'alimentation et conserver un bus I²C 3,3 V.
+L'expandeur retenu est le breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, avec adresse I²C par défaut `0x20` : « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 ». L'I²C se connecte uniquement par JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; les connecteurs présents sur le module ne sont pas des pads de la carte fille. Cette référence remplace le module BitWizard pour supprimer l'ambiguïté d'alimentation et conserver un bus I²C 3,3 V.
 
 ## 4. Interfaces électriques
 

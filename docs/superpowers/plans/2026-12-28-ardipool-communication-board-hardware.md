@@ -47,7 +47,7 @@
 | Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
 |---|---:|---|---|---|
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
-| Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | Fonctionne en 3 V ou 5 V avec SDA/SCL level-shiftés ; adresse par défaut `0x20` ; connecter directement au 3V3 régulé et laisser A0/A1/A2 ouverts. |
+| Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
 | Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |
@@ -101,7 +101,7 @@ Copy the structure of `ardipool.kicad_pro` to `extensionBoard.kicad_pro`, change
 Create the symbol library and the modern `communicationModules.pretty/` footprint directory, with one `.kicad_mod` file per footprint, and register them in `sym-lib-table` and `fp-lib-table` using `${KIPRJMOD}` paths and KiCad library types. Do not use a legacy single-file footprint library. Define connector symbols for the universal controller header, three-pin probe headers, five-pin analog header, six-pin relay header, and module breakout headers, with courtyard geometry in every footprint.
 
 Review requirements:
-- Use Adafruit MCP23017 STEMMA QT/Qwiic `5346`, documented for 3 V or 5 V operation with level-shifted SDA/SCL and default address `0x20`. Connect it directly to regulated 3V3. Use the manufacturer PCB files for the multi-unit symbol's 26 logical header pins and two STEMMA QT connectors, and for the combined module footprint geometry. Route GPA0–GPA3 to the relays and leave GPA4–GPA7 and GPB0–GPB7 available. Use these manufacturer port names consistently throughout the plan, BOM, specification, and KiCad libraries.
+- Use Adafruit MCP23017 `5346` with default address `0x20`: « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 ». Connect I²C only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET); the module's onboard connectors are not daughter-board pads. Use the manufacturer PCB files for the single-unit symbol's 26 logical header pins and the combined through-hole footprint geometry, including pin labels and pin-1 markers. Route GPA0–GPA3 to the relays and leave GPA4–GPA7 and GPB0–GPB7 available. Use VCC and these manufacturer port names consistently throughout the plan, BOM, specification, and KiCad libraries.
 - Use Adafruit outline depths of 8 mm (3-pin), 8.5 mm (5-pin), and 9 mm (6-pin), with suitable courtyards. Verify terminal orientation and drills against the physical revision.
 - Before Task 7, verify module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and physical parts; add any required module-body keep-outs beyond the header courtyards.
 
@@ -137,7 +137,7 @@ Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in 
 
 - [ ] **Step 3: Add power distribution**
 
-Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 directly to the Adafruit MCP23017 `5346` VIN and its GND to the common ground; its level-shifted SDA/SCL connect directly to the 3.3 V I²C bus. Connect regulated 3V3 to the ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
+Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. For the Adafruit MCP23017 `5346`, use « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 »: connect regulated 3V3 directly to VCC and GND to the common ground, with SDA/SCL connected only through JP5. Connect regulated 3V3 to the ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
 
 - [ ] **Step 4: Validate the power netlist**
 
@@ -162,7 +162,7 @@ git commit -m "feat(wiring): add communication board power and controller interf
 
 - [ ] **Step 1: Connect the MCP23017 breakout**
 
-Connect the Adafruit MCP23017 `5346` directly to regulated 3V3/GND and to SDA/SCL using either STEMMA QT connector or JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). Both STEMMA QT connectors share the same I²C bus; tie their MT1/MT2 mounting pads to GND as on the manufacturer board. Leave A0/A1/A2 open for the default `0x20` address. Leave RESET, INTA and INTB unconnected with intentional no-connect markers; the manufacturer network provides the reset pull-up. Route GPA0 to TXS0108E A1, GPA1 to A2, GPA2 to A3, and GPA3 to A4. Leave GPA4–GPA7 and GPB0–GPB7 available on the logical header.
+Connect the Adafruit MCP23017 `5346` directly to regulated 3V3/GND and to SDA/SCL only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). The module's onboard connectors touch nothing on the daughter board and are intentionally omitted from its symbol and footprint. Leave A0/A1/A2 open for the default `0x20` address. Leave RESET, INTA and INTB unconnected with intentional no-connect markers; the manufacturer network provides the reset pull-up. Route GPA0 to TXS0108E A1, GPA1 to A2, GPA2 to A3, and GPA3 to A4. Leave GPA4–GPA7 and GPB0–GPB7 available on the logical header.
 
 - [ ] **Step 2: Connect the ADS1115 Qoroos module**
 
@@ -259,7 +259,7 @@ git commit -m "fix(wiring): validate communication board schematic"
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
 
-**Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. The Adafruit MCP23017 `5346` combined footprint uses the manufacturer PCB geometry: 43.18 × 17.78 mm outline with a 0.5 mm courtyard, 26 logical header signals, 16 optional ground pads jumpered to GND, two JST-SH4 STEMMA QT connectors, and four 2.5 mm mounting holes. Header drills are 1.0 mm with 1.778 mm pads; STEMMA signal pads are 1.55 × 0.60 mm and mounting pads are 1.80 × 1.20 mm. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
+**Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. The Adafruit MCP23017 `5346` combined footprint uses the manufacturer PCB geometry: 43.18 × 17.78 mm outline with a 0.5 mm courtyard, 26 logical header signals, 16 optional ground pads jumpered to GND, and four 2.5 mm mounting holes. All 46 pads/holes are through-hole; header drills are 1.0 mm with 1.778 mm pads. Onboard connectors are omitted, and fab-layer pin names, header labels, and six silkscreen pin-1 markers identify orientation. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
 
 - [ ] **Step 1: Import the schematic and place modules**
 
@@ -275,7 +275,7 @@ Use a ground zone on the bottom layer and wider tracks for VIN_5V and 3V3. Keep 
 
 - [ ] **Step 4: Route signals**
 
-Route SDA/SCL as a short paired bus, DQ away from relay switching lines, and the four MCP23017-to-TXS0108E connections without crossing. Use through-hole pads for module pin headers and terminal blocks; preserve the manufacturer SMD geometry for the two STEMMA QT connectors in the combined MCP23017 footprint.
+Route SDA/SCL as a short paired bus, DQ away from relay switching lines, and the four MCP23017-to-TXS0108E connections without crossing. Use through-hole pads for all module pin headers and terminal blocks, including the MCP23017; its onboard connectors are not daughter-board pads and are not routed.
 
 - [ ] **Step 5: Run DRC**
 
@@ -345,7 +345,7 @@ Include the universal five-pin controller header, the ArduiTouch adapter, the JC
 
 - [ ] **Step 3: Write assembly instructions**
 
-Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` direct 3V3 connection and default `0x20` address jumpers left open, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
+Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` VCC connection to regulated 3V3, JP5-only I²C, and default `0x20` address jumpers left open, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
 
 - [ ] **Step 4: Write test procedures**
 
