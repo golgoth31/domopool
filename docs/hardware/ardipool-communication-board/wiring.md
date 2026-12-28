@@ -225,8 +225,13 @@ MCP23017 GPA0..GPA3
   relais et VCCB du TXS0108E après la chute de D1.
 - Mesurer le niveau bas sur **`BUF_A1` à `BUF_A4`** : **U1 requirement: ≤ 0.8 V** (0,8 V,
   marge retenue ; la fiche TI du SN74HC125 donne V_IL max = 1,35 V à 4,5 V).
-- Vérifier les pull-ups et les niveaux du TXS0108E, puis mesurer le courant sur `IN1`–`IN4`
-  (optocoupleur et pull-ups inclus) : **≤ 6 mA par entrée** au pire cas de `VIN_5V`.
+- Vérifier les pull-ups et les niveaux du TXS0108E, puis mesurer le **courant total de sortie
+  U1** sur chaque canal `IN1`–`IN4` (optocoupleur et pull-ups inclus) : **≤ 6 mA par entrée**
+  au pire cas de `VIN_5V`. Insérer l’ampèremètre en série aux points exacts **`U1.3`/IN1**,
+  **`U1.6`/IN2**, **`U1.8`/IN3** et **`U1.11`/IN4**, avant la séparation vers R4–R7 et J12.
+  Si cette liaison ne peut pas être ouverte, mesurer et sommer les deux branches avec
+  **`I_total = |I_optocoupleur| + |I_Rx|`**, conformément à la procédure détaillée dans
+  [testing.md](testing.md).
 - Vérifier qu’**aucun relais ne commute** à la mise sous tension, à la coupure d’alimentation
   ni au reset du contrôleur.
 
