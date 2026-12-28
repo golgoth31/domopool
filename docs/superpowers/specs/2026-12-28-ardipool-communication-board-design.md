@@ -83,7 +83,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 
 | Bloc | Module / composant | Rôle |
 |---|---|---|
-| Relais | breakout MCP23008, adresse `0x20` | Quatre sorties GP0 à GP3 pour les relais ; GP4 à GP7 disponibles |
+| Relais | breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, adresse `0x20` | Quatre sorties GPA0 à GPA3 pour les relais ; GPA4 à GPA15 disponibles |
 | Adaptation logique | breakout TXS0108E | Conversion 3,3 V vers 5 V pour les entrées du module relais |
 | Pression/analogique | module ADS1115 Qoroos 10 broches | Quatre entrées analogiques, adresse par défaut `0x48` |
 | Horloge | module DS3231 ZS-042 avec CR2032 ou breakout Adafruit 3013 avec CR1220 | RTC I²C, adresse `0x68` |
@@ -92,6 +92,8 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 | Relais existants | module 4 relais AZ-Delivery | Contacts NO/NC/COM et entrées IN1 à IN4 inchangés |
 
 Les empreintes PCB seront des connecteurs/modules à pas de 2,54 mm ou des borniers. Les circuits intégrés ne seront pas soudés directement sur la carte fille.
+
+L'expandeur retenu est le breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, documenté pour fonctionner en 3 V ou 5 V avec SDA/SCL level-shiftés et adresse I²C par défaut `0x20`. Cette référence remplace le module BitWizard pour supprimer l'ambiguïté d'alimentation et conserver un bus I²C 3,3 V.
 
 ## 4. Interfaces électriques
 
@@ -137,7 +139,7 @@ Adresses attendues :
 
 | Périphérique | Adresse 7 bits |
 |---|---:|
-| MCP23008 | `0x20` |
+| MCP23017 | `0x20` |
 | ADS1115 | `0x48` |
 | DS3231 | `0x68` |
 
@@ -163,19 +165,19 @@ Un seul pull-up de **2,7 kΩ vers 3,3 V** est prévu sur DQ, pour rester cohére
 
 ### 4.4 Relais
 
-Affectation des sorties du MCP23008 :
+Affectation des sorties du MCP23017 :
 
-| Sortie MCP23008 | Relais | État inactif |
+| Sortie MCP23017 | Relais | État inactif |
 |---|---|---|
-| GP0 | Filtration | HIGH/off |
-| GP1 | pH | HIGH/off |
-| GP2 | CH | HIGH/off |
-| GP3 | Lumière | HIGH/off |
+| GPA0 | Filtration | HIGH/off |
+| GPA1 | pH | HIGH/off |
+| GPA2 | CH | HIGH/off |
+| GPA3 | Lumière | HIGH/off |
 
 Chemin électrique :
 
 ```text
-MCP23008 GP0..GP3
+MCP23017 GPA0..GPA3
     -> TXS0108E A1..A4 (3,3 V)
     -> TXS0108E B1..B4 (5 V)
     -> module relais IN1..IN4
@@ -230,8 +232,8 @@ L’acquisition analogique pH/CH n’est pas implémentée dans le firmware actu
 
 La compatibilité matérielle ne dispense pas des adaptations suivantes :
 
-1. ajouter un driver MCP23008 et une abstraction des quatre relais ;
-2. initialiser GP0 à GP3 en sorties HIGH avant d’activer les sorties, pour éviter un relais accidentellement activé ;
+1. ajouter un driver MCP23017 et une abstraction des quatre relais ;
+2. initialiser GPA0 à GPA3 en sorties HIGH avant d’activer les sorties, pour éviter un relais accidentellement activé ;
 3. conserver la correspondance filtration/pH/CH/lumière et la logique active LOW du module relais ;
 4. ajouter deux profils de pins :
    - ArduiTouch : OneWire 25, SDA 26, SCL 27 ;
@@ -264,5 +266,5 @@ Avant fabrication du PCB, les dimensions et les pinouts des modules physiques ch
 - Lecture des sondes DS18B20 sur le bus OneWire avec les deux profils de pins.
 - Lecture de la pression via ADS1115 canal A3.
 - Lecture de l’horloge DS3231.
-- Commande des quatre relais via le MCP23008 et le TXS0108E, sans modification du module relais.
+- Commande des quatre relais via le MCP23017 et le TXS0108E, sans modification du module relais.
 - Tests séparés sur ArduiTouch et JC2432W328C, avec vérification physique des connecteurs avant chaque première mise sous tension.
