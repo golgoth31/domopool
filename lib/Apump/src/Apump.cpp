@@ -1,4 +1,8 @@
 #include "Apump.h"
+#include "PumpSafety.h"
+#include "MonotonicTime.h"
+#include "TemperatureSafety.h"
+#include <DallasTemperature.h>
 
 Preferences pumpPrefs;
 // const int8_t chWaitThreshold = 72;
@@ -8,7 +12,12 @@ uint16_t toff;
 bool phInject = false;
 bool phOn = false;
 
-time_t timestamp;
+uint32_t phStartedMs;
+static bool blankChValid = false;
+static uint32_t blankChStartMs = 0;
+// Set when a safety condition overrode the schedule, so that the schedule is
+// evaluated again on the next pass instead of at the next hour change.
+static bool scheduleRecheck = false;
 int pumpFilterRelayPin;
 int pumpPhRelayPin;
 int pumpChRelayPin;
@@ -83,6 +92,7 @@ void pumpInit(domopool_Config &config, int filterPin, int chPin, int phPin)
     pumpChRelayPin = chPin;
 
     pumpPrefs.begin("pump");
+    blankChValid = false;
     config.metrics.over_ch_t_high_duration = pumpPrefs.getShort("chDuration", 0);
     if (config.metrics.over_ch_t_high_duration >= 10000) // more then 1 year, seems the data have never been initialized correctly
     {
@@ -91,6 +101,10 @@ void pumpInit(domopool_Config &config, int filterPin, int chPin, int phPin)
     }
 
     config.metrics.saved_twater = pumpPrefs.getFloat("saved_twater", 14);
+    if (isInvalidTemp(config.metrics.saved_twater))
+    {
+        config.metrics.saved_twater = 14;
+    }
 }
 
 void lightInit(int lightPin)
@@ -120,13 +134,23 @@ void setLightState(domopool_Config &config)
     }
 }
 
+void pumpFullTime(bool pump[24], bool state) {
+    for (uint8_t i = 0; i < 24; ++i) {
+        pump[i] = state;
+    }
+}
+
 void setFilterState(domopool_Config &config, int hour)
 {
     bool fOn = config.pump.force_filter;
     bool chOn = config.pump.force_ch;
     bool save_temp = false;
 
-    int tempWaterAbs = (int)config.metrics.saved_twater;
+    if (isInvalidTemp(config.metrics.saved_twater))
+    {
+        config.metrics.saved_twater = 14;
+    }
+    int tempWaterAbs = static_cast<int>(config.metrics.saved_twater);
     if (tempWaterAbs < 0)
     {
         tempWaterAbs = 0;
@@ -156,7 +180,8 @@ void setFilterState(domopool_Config &config, int hour)
         else
         {
             // only change once per hour if needed
-            if (config.metrics.hour != hour || config.pump.force_check)
+            if (config.metrics.hour != static_cast<uint32_t>(hour) ||
+                config.pump.force_check || scheduleRecheck)
             {
                 switch (config.pump.timing)
                 {
@@ -182,32 +207,6 @@ void setFilterState(domopool_Config &config, int hour)
             }
         }
 
-        // Pressure alarms
-        if (config.sensors.wp.enabled && config.alarms.wp_low)
-        {
-            fOn = false;
-            chOn = false;
-        }
-
-        if (fOn && !config.states.filter_on)
-        {
-            if (config.metrics.twater < config.metrics.saved_twater)
-            {
-                save_temp = true;
-            }
-            else
-            {
-                if (config.metrics.saved_twater >= config.limits.ch_temp_threshold_high || config.metrics.twater < config.limits.ch_temp_threshold_high)
-                {
-                    save_temp = true;
-                }
-                else
-                {
-                    pumpPrefs.putUInt("blank_ch", now());
-                }
-            }
-        }
-
         if (config.metrics.saved_twater >= config.limits.ch_temp_threshold_high)
         {
             chOn = fOn;
@@ -219,12 +218,46 @@ void setFilterState(domopool_Config &config, int hour)
         }
     }
 
-    // Never start if pressure is high
-    // if (config.alarms.wp_high)
-    // {
-    //     fOn = false;
-    //     chOn = false;
-    // }
+    scheduleRecheck = false;
+    const bool waterValid = !isInvalidTemp(config.metrics.twater);
+
+    if (!pressureSafetyAllows(config.sensors.wp.enabled,
+                              config.alarms.wp_high,
+                              config.alarms.wp_low,
+                              config.alarms.wp_broken)) {
+        fOn = false;
+        chOn = false;
+        // Resume as soon as a latched trip has been reset.
+        scheduleRecheck = config.alarms.wp_high || config.alarms.wp_low;
+    }
+
+    // Without a water temperature, never dose chlorine and do not run the filter,
+    // unless a valid ambient reading demands frost protection. The ambient probe
+    // only feeds frost detection, so losing it does not stop filtration.
+    if (!waterValid)
+    {
+        chOn = false;
+        if (!config.alarms.tamb_frost)
+        {
+            fOn = false;
+            scheduleRecheck = true;
+        }
+    }
+
+    if (config.pump.automatic && waterValid && fOn && !config.states.filter_on)
+    {
+        if (config.metrics.twater < config.metrics.saved_twater ||
+            config.metrics.saved_twater >= config.limits.ch_temp_threshold_high ||
+            config.metrics.twater < config.limits.ch_temp_threshold_high)
+        {
+            save_temp = true;
+        }
+        else
+        {
+            blankChStartMs = millis();
+            blankChValid = true;
+        }
+    }
 
     // Apply states to relay only on transitions
     if (fOn)
@@ -250,7 +283,10 @@ void setFilterState(domopool_Config &config, int hour)
             }
         }
 
-        if (save_temp || (now() - pumpPrefs.getUInt("blank_ch", 0)) > 1800)
+        if (waterValid &&
+            (save_temp ||
+             (blankChValid &&
+              elapsedMilliseconds(millis(), blankChStartMs) / 1000 > 1800)))
         {
             config.metrics.saved_twater = config.metrics.twater;
             save_temp = true;
@@ -276,11 +312,14 @@ void setFilterState(domopool_Config &config, int hour)
 
     if (config.pump.force_filter && config.pump.force_duration != 0)
     {
-        uint diff_time = now() - config.pump.force_start_time;
-        uint duration_sec = 60 * config.pump.force_duration;
-        Serial.print("[pump] Force pump for ");
-        Serial.print(duration_sec - diff_time);
-        Serial.println("s");
+        uint32_t diff_time = elapsedMilliseconds(millis(), config.pump.force_start_time) / 1000;
+        uint32_t duration_sec = 60 * config.pump.force_duration;
+        if (diff_time < duration_sec)
+        {
+            Serial.print("[pump] Force pump for ");
+            Serial.print(duration_sec - diff_time);
+            Serial.println("s");
+        }
         if (diff_time >= duration_sec)
         {
             Serial.println("[pump] Stopping forced with duration");
@@ -292,6 +331,16 @@ void setFilterState(domopool_Config &config, int hour)
 
 void setPhState(domopool_Config &config)
 {
+    // Must run even when pH is disabled: disabling it has to stop the dosing pump.
+    if (!config.sensors.ph.enabled)
+    {
+        phInject = false;
+        phOn = false;
+        digitalWrite(pumpPhRelayPin, HIGH);
+        config.states.ph_on = false;
+        return;
+    }
+
     // Ph pump have 10m cycles (600s)
     // activate pump for 20% of 10m if ph val is under threshold+0.15
     if ((config.metrics.ph <= config.sensors.ph.threshold) && !(phInject))
@@ -302,35 +351,33 @@ void setPhState(domopool_Config &config)
     {
         ton = 120;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 50% of 10m if ph val is under threshold+0.30
     else if ((config.metrics.ph <= (config.sensors.ph.threshold + 0.30)) && !(phInject))
     {
         ton = 300;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 75% of 10m if ph val is under threshold+0.45
     else if ((config.metrics.ph <= (config.sensors.ph.threshold + 0.45)) && !(phInject))
     {
         ton = 450;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
     // activate pump for 100% of 10m if ph val is over threshold+0.45
     else if ((config.metrics.ph > (config.sensors.ph.threshold + 0.45)) && !(phInject))
     {
         ton = 600;
         phInject = true;
-        time(&timestamp);
+        phStartedMs = millis();
     }
 
     if (phInject)
     {
-        time_t curTimestamp;
-        time(&curTimestamp);
-        int deltaTime = curTimestamp - timestamp;
+        uint32_t deltaTime = elapsedMilliseconds(millis(), phStartedMs) / 1000;
         if (deltaTime < ton)
         {
             phOn = true;

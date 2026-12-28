@@ -92,3 +92,4 @@ compile_commands.json
 .cache/
 *.sch-bak
 *.pcb-bak
+docs/superpowers/plans/

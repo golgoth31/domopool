@@ -208,25 +208,43 @@ void display2boot(String text, domopool_Config &config)
 void displaySensors(domopool_Config &config)
 {
     static float lastSaved = -999;
+    static float lastTwater = -999;
     static float lastTamb = -999;
     static float lastPh = -999;
     static uint32_t lastWp = 0xFFFFFFFF;
+    static uint32_t lastWpVAccuracy = 0xFFFFFFFF;
+    static uint32_t lastWpMin = 0xFFFFFFFF;
+    static uint32_t lastWpMax = 0xFFFFFFFF;
+    static float lastTwMin = -999;
+    static float lastTwMax = -999;
     static bool lastFilter = false;
     static bool lastWpEnabled = false;
     if (!displayForceRedraw &&
         lastSaved == config.metrics.saved_twater &&
+        lastTwater == config.metrics.twater &&
         lastTamb == config.metrics.tamb &&
         lastPh == config.metrics.ph &&
         lastWp == config.metrics.wp &&
+        lastWpVAccuracy == config.sensors.wp.v_accuracy &&
+        lastWpMin == config.limits.wp_min &&
+        lastWpMax == config.limits.wp_max &&
+        lastTwMin == config.limits.tw_min &&
+        lastTwMax == config.limits.tw_max &&
         lastFilter == config.states.filter_on &&
         lastWpEnabled == config.sensors.wp.enabled)
     {
         return;
     }
     lastSaved = config.metrics.saved_twater;
+    lastTwater = config.metrics.twater;
     lastTamb = config.metrics.tamb;
     lastPh = config.metrics.ph;
     lastWp = config.metrics.wp;
+    lastWpVAccuracy = config.sensors.wp.v_accuracy;
+    lastWpMin = config.limits.wp_min;
+    lastWpMax = config.limits.wp_max;
+    lastTwMin = config.limits.tw_min;
+    lastTwMax = config.limits.tw_max;
     lastFilter = config.states.filter_on;
     lastWpEnabled = config.sensors.wp.enabled;
 
@@ -316,13 +334,11 @@ void displaySensors(domopool_Config &config)
         tft.setTextColor(TFT_CYAN, TFT_BLACK);
     }
 
-    if (config.metrics.wp >= 0)
+    text = " ";
+    if (config.sensors.wp.v_accuracy == 0)
     {
-        text = " ";
-    }
-    else
-    {
-        text = "";
+        tft.drawString(" invalid", 180, 87, 1);
+        return;
     }
     String wp = String((float)config.metrics.wp / (float)config.sensors.wp.v_accuracy, 2);
     text += wp.c_str();

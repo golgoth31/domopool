@@ -1,4 +1,22 @@
 #include "Anetwork.h"
+#include "MqttPublication.h"
+#include "NetworkAuthorization.h"
+#include "NetworkCommands.h"
+#include "ProtobufBodyBuffer.h"
+#include <SafetyConfigValidation.h>
+
+#include <atomic>
+#include <string>
+#include <utility>
+#include <vector>
+
+#ifdef HOST
+#include <FreeRTOS.h>
+#include <semphr.h>
+#else
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#endif
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -6,16 +24,49 @@ AsyncWebServer server(80);
 IPAddress MQTTServer;
 const char *localIP;
 byte mac[] = {0xDE, 0xAD, 0xBE, 0xEF, 0xFE, 0xED};
-int ip1, ip2, ip3, ip4;
 int8_t OTAdot = 0;
 bool wifiEnabled = true;
 static const char *otaPassword = nullptr;
+static std::atomic<bool> postEnabled{true};
+domopool_Config configSnapshot;
+static SemaphoreHandle_t configSnapshotMutex = nullptr;
 static unsigned long lastMqttReconnectMs = 0;
+static bool uiStorageReady = true;
 static const unsigned long MQTT_RECONNECT_INTERVAL_MS = 5000;
+
+static bool ensureConfigSnapshotMutex()
+{
+    if (configSnapshotMutex == nullptr)
+    {
+        configSnapshotMutex = xSemaphoreCreateMutex();
+    }
+    return configSnapshotMutex != nullptr;
+}
+
+static bool takeConfigSnapshotMutex()
+{
+    if (!ensureConfigSnapshotMutex())
+    {
+        return false;
+    }
+    return xSemaphoreTake(configSnapshotMutex, portMAX_DELAY) == pdPASS;
+}
 
 void setOtaPassword(const char *password)
 {
     otaPassword = password;
+}
+
+static bool authorizeRequest(AsyncWebServerRequest *request)
+{
+    return authorizeNetworkRequest(request, otaPassword,
+                                   postEnabled.load(std::memory_order_acquire));
+}
+
+template <typename... Args>
+static void sendNetworkCommandResponse(AsyncWebServerRequest *request, Args &&...args)
+{
+    request->send(enqueueNetworkCommand(std::forward<Args>(args)...) ? 200 : 503);
 }
 
 void callback(char *topic, byte *payload, unsigned int length)
@@ -30,77 +81,296 @@ void callback(char *topic, byte *payload, unsigned int length)
     Serial.println();
 }
 
+struct UiUploadState
+{
+    bool finished;
+    bool failed;
+    bool backupCreated;
+    char temporaryPath[64];
+    char backupPath[259];
+    char destinationPath[257];
+};
+
+static UiUploadState *uiUploadState(AsyncWebServerRequest *request)
+{
+    return static_cast<UiUploadState *>(request->_tempObject);
+}
+
+static void rollbackUiUploadBackup(UiUploadState *state)
+{
+    if (state == nullptr || !state->backupCreated || state->finished)
+    {
+        return;
+    }
+    if (SPIFFS.rename(state->backupPath, state->destinationPath))
+    {
+        state->backupCreated = false;
+    }
+    else
+    {
+        Serial.printf("[UI] could not restore %s, it will be retried\n", state->destinationPath);
+    }
+}
+
+static void discardUiUploadBackup(UiUploadState *state)
+{
+    if (state == nullptr || !state->backupCreated)
+    {
+        return;
+    }
+    if (SPIFFS.remove(state->backupPath))
+    {
+        state->backupCreated = false;
+    }
+    else
+    {
+        Serial.printf("[UI] could not remove %s\n", state->backupPath);
+    }
+}
+
+// Finish or undo uploads interrupted by a power loss.
+static void recoverUiUploads()
+{
+    std::vector<std::string> leftovers;
+    File root = SPIFFS.open("/", "r");
+    if (!root)
+    {
+        return;
+    }
+    for (File file = root.openNextFile(); file; file = root.openNextFile())
+    {
+        std::string path = file.name();
+        if (path.empty() || path[0] != '/')
+        {
+            path.insert(0, "/");
+        }
+        if (isUploadTemporary(path.c_str()) || isUploadBackup(path.c_str()))
+        {
+            leftovers.push_back(path);
+        }
+        file.close();
+    }
+    root.close();
+
+    for (const std::string &path : leftovers)
+    {
+        const std::string destination = path.substr(0, path.size() - 1);
+        // The destination only exists again once the new file is complete.
+        const bool restore = isUploadBackup(path.c_str()) &&
+                             !SPIFFS.exists(destination.c_str());
+        const bool ok = restore ? SPIFFS.rename(path.c_str(), destination.c_str())
+                                : SPIFFS.remove(path.c_str());
+        Serial.printf("[UI] %s %s: %s\n", restore ? "restore" : "remove", path.c_str(),
+                      ok ? "ok" : "failed");
+    }
+}
+
+static void cleanupUiUploadArtifacts(UiUploadState *state)
+{
+    if (state == nullptr)
+    {
+        return;
+    }
+    if (state->temporaryPath[0] != '\0')
+    {
+        SPIFFS.remove(state->temporaryPath);
+        state->temporaryPath[0] = '\0';
+    }
+    if (state->backupCreated)
+    {
+        if (state->finished)
+        {
+            discardUiUploadBackup(state);
+        }
+        else
+        {
+            rollbackUiUploadBackup(state);
+        }
+    }
+}
+
+static void failUiUpload(AsyncWebServerRequest *request, UiUploadState *state, int status)
+{
+    if (request->_tempFile)
+    {
+        request->_tempFile.close();
+    }
+    if (state != nullptr)
+    {
+        state->failed = true;
+        cleanupUiUploadArtifacts(state);
+    }
+    request->send(status);
+}
+
+static void cleanupUiUpload(AsyncWebServerRequest *request)
+{
+    UiUploadState *state = uiUploadState(request);
+    if (request->_tempFile)
+    {
+        request->_tempFile.close();
+    }
+    if (state != nullptr)
+    {
+        cleanupUiUploadArtifacts(state);
+        free(state);
+        request->_tempObject = nullptr;
+    }
+}
+
 void handleUploadUi(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final)
 {
-    if (!index)
+    AsyncWebServerResponse *existingResponse = request->getResponse();
+    if (existingResponse != nullptr && existingResponse->code() != 200)
     {
-        Serial.println("UploadStart: " + filename);
-        // open the file on first call and store the file handle in the request object
-        request->_tempFile = SPIFFS.open("/" + filename, "w");
+        return;
     }
+
+    if (!uiStorageReady)
+    {
+        request->send(503);
+        return;
+    }
+
+    UiUploadState *state = uiUploadState(request);
+    if (state != nullptr && (index == 0 || state->finished || state->failed))
+    {
+        failUiUpload(request, state, 400);
+        return;
+    }
+
+    if (index == 0)
+    {
+        if (!allowedUploadName(filename.c_str()))
+        {
+            request->send(400);
+            return;
+        }
+        state = static_cast<UiUploadState *>(calloc(1, sizeof(UiUploadState)));
+        if (state == nullptr)
+        {
+            request->send(500);
+            return;
+        }
+        request->_tempObject = state;
+        request->onDisconnect([request]()
+                              { cleanupUiUpload(request); });
+        snprintf(state->temporaryPath, sizeof(state->temporaryPath), "/.upload-%p.tmp",
+                 static_cast<void *>(state));
+        snprintf(state->destinationPath, sizeof(state->destinationPath), "/%s", filename.c_str());
+        // The backup name records its destination for recoverUiUploads().
+        snprintf(state->backupPath, sizeof(state->backupPath), "%s%c",
+                 state->destinationPath, UPLOAD_BACKUP_SUFFIX);
+        Serial.println("UploadStart: " + filename);
+        request->_tempFile = SPIFFS.open(state->temporaryPath, "w");
+        if (!request->_tempFile)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
+    }
+    else if (state == nullptr)
+    {
+        request->send(400);
+        return;
+    }
+
     if (len)
     {
-        // stream the incoming chunk to the opened file
-        request->_tempFile.write(data, len);
+        if (index > SIZE_MAX - len || !uploadSizeAllowed(index + len))
+        {
+            failUiUpload(request, state, 413);
+            return;
+        }
+        if (!request->_tempFile)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
+        if (request->_tempFile.write(data, len) != len)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
     }
     if (final)
     {
+        if (!request->_tempFile)
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
+        if (request->_tempFile.size() == 0)
+        {
+            failUiUpload(request, state, 400);
+            return;
+        }
         Serial.println("UploadEnd: " + filename + ",size: " + index + len);
-        // close the file handle as the upload is now done
         request->_tempFile.close();
+        if (SPIFFS.exists(state->destinationPath))
+        {
+            // A backup next to an existing destination is a stale leftover.
+            if (SPIFFS.exists(state->backupPath))
+            {
+                SPIFFS.remove(state->backupPath);
+            }
+            if (!SPIFFS.rename(state->destinationPath, state->backupPath))
+            {
+                failUiUpload(request, state, 500);
+                return;
+            }
+            state->backupCreated = true;
+        }
+        if (!SPIFFS.rename(state->temporaryPath, state->destinationPath))
+        {
+            failUiUpload(request, state, 500);
+            return;
+        }
+        state->temporaryPath[0] = '\0';
+        state->finished = true;
+        discardUiUploadBackup(state);
         request->send(200);
     }
 }
 
-static const size_t PROTOBUF_BODY_MAX = 512;
-
-static uint8_t *assembleProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
+static ProtobufBodyBuffer *assembleProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
 {
-    if (total == 0 || total > PROTOBUF_BODY_MAX)
+    AsyncWebServerResponse *existingResponse = request->getResponse();
+    if (existingResponse != nullptr && existingResponse->code() != 200)
     {
-        request->send(400);
         return nullptr;
     }
-    if (index > total || len > total - index)
+
+    ProtobufBodyBuffer *buffer = (ProtobufBodyBuffer *)request->_tempObject;
+    if (buffer == nullptr)
     {
-        request->send(400);
-        return nullptr;
-    }
-    if (!index)
-    {
-        Serial.printf("BodyStart: %u B\n", total);
-        if (request->_tempObject != NULL)
-        {
-            free(request->_tempObject);
-            request->_tempObject = NULL;
-        }
-        request->_tempObject = malloc(total);
-        if (request->_tempObject == NULL)
-        {
-            request->send(500);
-            return nullptr;
-        }
-    }
-    if (request->_tempObject == NULL)
-    {
-        request->send(500);
-        return nullptr;
-    }
-    uint8_t *buffer = (uint8_t *)request->_tempObject;
-    for (size_t i = 0; i < len; i++)
-    {
-        if (index + i >= total || index + i >= PROTOBUF_BODY_MAX)
+        if (index != 0)
         {
             request->send(400);
             return nullptr;
         }
-        buffer[index + i] = data[i];
+        Serial.printf("BodyStart: %u B\n", total);
+        buffer = (ProtobufBodyBuffer *)calloc(1, sizeof(ProtobufBodyBuffer));
+        if (buffer == nullptr)
+        {
+            request->send(500);
+            return nullptr;
+        }
+        buffer->expected = total;
+        request->_tempObject = buffer;
     }
-    if (index + len != total)
+    if (!buffer->append(index, data, len))
+    {
+        request->send(400);
+        free(buffer);
+        request->_tempObject = nullptr;
+        return nullptr;
+    }
+    if (!buffer->complete())
     {
         return nullptr;
     }
-    Serial.printf("BodyEnd: %u B\n", total);
+    Serial.printf("BodyEnd: %u B\n", buffer->expected);
     return buffer;
 }
 
@@ -119,12 +389,15 @@ static bool decodeProtobufBody(AsyncWebServerRequest *request, const uint8_t *bu
 
 static bool readProtobufBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total, const pb_msgdesc_t *fields, void *dest)
 {
-    uint8_t *buffer = assembleProtobufBody(request, data, len, index, total);
+    ProtobufBodyBuffer *buffer = assembleProtobufBody(request, data, len, index, total);
     if (buffer == nullptr)
     {
         return false;
     }
-    return decodeProtobufBody(request, buffer, total, fields, dest);
+    bool status = decodeProtobufBody(request, buffer->data, buffer->expected, fields, dest);
+    free(buffer);
+    request->_tempObject = nullptr;
+    return status;
 }
 
 void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -135,19 +408,27 @@ void handleBodyRelay(AsyncWebServerRequest *request, uint8_t *data, size_t len, 
         return;
     }
 
+    const int relay = static_cast<int>(locswitch.relay);
+    if (relay < domopool_Relay_names_filter || relay > domopool_Relay_names_all)
+    {
+        request->send(400);
+        return;
+    }
+
     switch (locswitch.state)
     {
     case domopool_Relay_states_start:
-        startRelay(locswitch.relay, locswitch.duration);
-        break;
+        sendNetworkCommandResponse(request, NetworkCommandType::RelayStart,
+                                   locswitch.relay, locswitch.duration);
+        return;
     case domopool_Relay_states_stop:
-        stopRelay(locswitch.relay);
-        break;
-
+        sendNetworkCommandResponse(request, NetworkCommandType::RelayStop,
+                                   locswitch.relay, 0);
+        return;
     default:
-        break;
+        request->send(400);
+        return;
     }
-    request->send(200);
 }
 
 void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -158,8 +439,14 @@ void handlePumpTime(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
         return;
     }
 
-    setPumpTime(pump.timing);
-    request->send(200);
+    const int timing = static_cast<int>(pump.timing);
+    if (timing < domopool_Pump_timing_dynamic || timing > domopool_Pump_timing_full_day)
+    {
+        request->send(400);
+        return;
+    }
+
+    sendNetworkCommandResponse(request, NetworkCommandType::PumpTime, pump.timing);
 }
 
 void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -169,8 +456,28 @@ void handleBodyMqtt(AsyncWebServerRequest *request, uint8_t *data, size_t len, s
     {
         return;
     }
-    setMqtt(mqtt.server);
-    request->send(200);
+    sendNetworkCommandResponse(request, NetworkCommandType::MqttSet, mqtt);
+}
+
+// Current settings, used to fill the fields that a client omitted.
+static bool currentConfig(AsyncWebServerRequest *request, domopool_AnalogSensor *wp,
+                          domopool_Limits *limits)
+{
+    if (!takeConfigSnapshotMutex())
+    {
+        request->send(503);
+        return false;
+    }
+    if (wp != nullptr)
+    {
+        *wp = configSnapshot.sensors.wp;
+    }
+    if (limits != nullptr)
+    {
+        *limits = configSnapshot.limits;
+    }
+    xSemaphoreGive(configSnapshotMutex);
+    return true;
 }
 
 void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -180,8 +487,21 @@ void handleBodyAnalogSensor(AsyncWebServerRequest *request, uint8_t *data, size_
     {
         return;
     }
-    setWP(sens);
-    request->send(200);
+    domopool_AnalogSensor current = domopool_AnalogSensor_init_default;
+    if (!currentConfig(request, &current, nullptr))
+    {
+        return;
+    }
+    // Validate the merged result, but queue the request as received: the main
+    // loop merges it with the settings left by the commands queued before it.
+    domopool_AnalogSensor merged = sens;
+    keepOmittedWpFields(merged, current);
+    if (!validWpSensorConfig(merged))
+    {
+        request->send(400);
+        return;
+    }
+    sendNetworkCommandResponse(request, NetworkCommandType::WpSet, sens);
 }
 
 void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -191,8 +511,7 @@ void handleBodyADC(AsyncWebServerRequest *request, uint8_t *data, size_t len, si
     {
         return;
     }
-    setADC(sens);
-    request->send(200);
+    sendNetworkCommandResponse(request, NetworkCommandType::AdcSet, sens);
 }
 
 void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total)
@@ -202,16 +521,28 @@ void handleBodyLimits(AsyncWebServerRequest *request, uint8_t *data, size_t len,
     {
         return;
     }
-    setLimits(limits);
-    request->send(200);
+    domopool_Limits current = domopool_Limits_init_default;
+    if (!currentConfig(request, nullptr, &current))
+    {
+        return;
+    }
+    domopool_Limits merged = limits;
+    keepOmittedLimits(merged, current);
+    if (!validSafetyLimits(merged))
+    {
+        request->send(400);
+        return;
+    }
+    sendNetworkCommandResponse(request, NetworkCommandType::LimitsSet, limits);
 }
 
 bool checkIP(const char *ip)
 {
+    unsigned int ip1, ip2, ip3, ip4;
     IPAddress checkIp;
-    if (checkIp.fromString(ip))
+    if (checkIp.fromString(ip) &&
+        sscanf(ip, "%u.%u.%u.%u", &ip1, &ip2, &ip3, &ip4) == 4)
     {
-        sscanf(ip, "%u.%u.%u.%u", &ip1, &ip2, &ip3, &ip4);
         return true;
     }
     return false;
@@ -219,16 +550,19 @@ bool checkIP(const char *ip)
 
 void startOTA()
 {
+    if (otaPassword == nullptr || otaPassword[0] == '\0')
+    {
+        Serial.println("[OTA] no password configured");
+        return;
+    }
+
     // Port defaults to 3232
     // ArduinoOTA.setPort(3232);
 
     // Hostname defaults to esp3232-[MAC]
     ArduinoOTA.setHostname("domopool");
-    if (otaPassword != nullptr && otaPassword[0] != '\0')
-    {
-        ArduinoOTA.setPassword(otaPassword);
-    }
-    ArduinoOTA.setMdnsEnabled(true);
+    ArduinoOTA.setPassword(otaPassword);
+    ArduinoOTA.setMdnsEnabled(false); // lib/ESPmDNS is a no-op stub
     ArduinoOTA
         .onStart([]()
                  {
@@ -244,10 +578,11 @@ void startOTA()
         .onEnd([]()
                {
                    Serial.println("\nEnd");
-                   OTAdot = 0; })
+                   OTAdot = 0;
+                   server.begin(); })
         .onProgress([](unsigned int progress, unsigned int total)
                     {
-                        int percent = progress / (total / 100);
+                        unsigned int percent = otaPercent(progress, total);
                         Serial.printf("Progress: %u%%\r", percent);
                         displayProgressBar(percent, TFT_RED);
                         OTAdot++;
@@ -267,13 +602,68 @@ void startOTA()
                      else if (error == OTA_RECEIVE_ERROR)
                          Serial.println("Receive Failed");
                      else if (error == OTA_END_ERROR)
-                         Serial.println("End Failed"); });
+                         Serial.println("End Failed");
+                     server.begin(); });
 
     ArduinoOTA.begin();
 }
 
+// Both helpers authorize every callback, so a route cannot forget to.
+static void onCommandPost(const char *path, NetworkCommandType type)
+{
+    server.on(
+        path,
+        HTTP_POST,
+        [type](AsyncWebServerRequest *request)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            sendNetworkCommandResponse(request, type);
+        });
+}
+
+static void onProtobufPost(const char *path, ArBodyHandlerFunction handler)
+{
+    server.on(
+        path,
+        HTTP_POST,
+        [](AsyncWebServerRequest *request)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            if (request->getResponse() == nullptr)
+            {
+                request->send(400);
+            }
+        },
+        NULL,
+        [handler](AsyncWebServerRequest *request,
+                  uint8_t *data,
+                  size_t len,
+                  size_t index,
+                  size_t total)
+        {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            handler(request, data, len, index, total);
+        });
+}
+
 void startServer(domopool_Config &config)
 {
+    if (!takeConfigSnapshotMutex())
+    {
+        return;
+    }
+    configSnapshot = config;
+    xSemaphoreGive(configSnapshotMutex);
+    postEnabled.store(config.network.allow_post, std::memory_order_release);
     // Serving pages
     // root
     server.on(
@@ -285,20 +675,25 @@ void startServer(domopool_Config &config)
             compile += " ";
             compile += __TIME__;
             domopool_Infos infos = domopool_Infos_init_default;
-            strcpy(infos.board_name, ARDUINO_BOARD);
-            strcpy(infos.compile, compile.c_str());
+            if (compile.length() >= sizeof(infos.compile))
+            {
+                request->send(400);
+                return;
+            }
+            strlcpy(infos.board_name, ARDUINO_BOARD, sizeof(infos.board_name));
+            strlcpy(infos.compile, compile.c_str(), sizeof(infos.compile));
             infos.has_versions = true;
-            strcpy(infos.versions.domopool, DOMOPOOL_STR(DOMOPOOL_VERSION));
-            strcpy(infos.versions.esp_idf, esp_get_idf_version());
+            strlcpy(infos.versions.domopool, DOMOPOOL_STR(DOMOPOOL_VERSION), sizeof(infos.versions.domopool));
+            strlcpy(infos.versions.esp_idf, esp_get_idf_version(), sizeof(infos.versions.esp_idf));
             infos.versions.platformio = PLATFORMIO;
-            strcpy(infos.versions.tft_espi, TFT_ESPI_VERSION);
-            strcpy(infos.versions.xtensa, __VERSION__);
-            strcpy(infos.versions.dallastemp, DALLASTEMPLIBVERSION);
-            strncpy(infos.versions.ads1115, "0.6.2", sizeof(infos.versions.ads1115) - 1);
+            strlcpy(infos.versions.tft_espi, TFT_ESPI_VERSION, sizeof(infos.versions.tft_espi));
+            strlcpy(infos.versions.xtensa, __VERSION__, sizeof(infos.versions.xtensa));
+            strlcpy(infos.versions.dallastemp, DALLASTEMPLIBVERSION, sizeof(infos.versions.dallastemp));
+            strlcpy(infos.versions.ads1115, "0.6.2", sizeof(infos.versions.ads1115));
             infos.versions.ads1115[sizeof(infos.versions.ads1115) - 1] = '\0';
-            strcpy(infos.versions.nanopb, NANOPB_VERSION);
-            strcpy(infos.versions.mqtt, "3.1.1");
-            strcpy(infos.versions.arduinojson, ARDUINOJSON_VERSION);
+            strlcpy(infos.versions.nanopb, NANOPB_VERSION, sizeof(infos.versions.nanopb));
+            strlcpy(infos.versions.mqtt, "3.1.1", sizeof(infos.versions.mqtt));
+            strlcpy(infos.versions.arduinojson, ARDUINOJSON_VERSION, sizeof(infos.versions.arduinojson));
             uint8_t buffer[256];
             size_t message_length;
             bool status;
@@ -341,6 +736,20 @@ void startServer(domopool_Config &config)
         HTTP_POST,
         [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            AsyncWebServerResponse *uploadResponse = request->getResponse();
+            if (uploadResponse == nullptr)
+            {
+                request->send(400);
+                return;
+            }
+            if (uploadResponse->code() != 200)
+            {
+                return;
+            }
             AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", "OK");
             response->addHeader("Connection", "close");
             request->send(response);
@@ -351,223 +760,53 @@ void startServer(domopool_Config &config)
            uint8_t *data,
            size_t len, bool final)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
             handleUploadUi(request, filename, index, data, len, final);
         });
 
     // api
-    // relay
-    server.on(
-        "/api/v1/relay",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handleBodyRelay(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/auto/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            unsetRelayAuto();
-            request->send(200);
-        });
-
-    // pump time
-    server.on(
-        "/api/v1/pump/time",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handlePumpTime(request, data, len, index, total);
-        });
-
-    // mqtt
-    server.on(
-        "/api/v1/mqtt/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handleBodyMqtt(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/mqtt/enable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            startMqtt();
-            request->send(200);
-        });
-    server.on(
-        "/api/v1/mqtt/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            stopMqtt();
-            request->send(200);
-        });
-
-    // sensors
-    server.on(
-        "/api/v1/sensors/reset",
-        HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
-        {
-            resetSensorsTempAddr(config);
-            saveConfiguration(config);
-            request->send(200);
-        });
-
-    // alarms
-    server.on(
-        "/api/v1/alarms/reset",
-        HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
-        {
-            config.alarms = domopool_Alarms_init_default;
-            config.alarms.has_ads1115 = true;
-            config.alarms.has_mqtt = true;
-            config.alarms.mqtt = domopool_MqttAlarms_init_default;
-            config.alarms.ads1115 = domopool_Ads115Alarms_init_default;
-            request->send(200);
-        });
-
-    // water pressure
-    server.on(
-        "/api/v1/wp/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handleBodyAnalogSensor(request, data, len, index, total);
-        });
-    server.on(
-        "/api/v1/wp/enable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            enableWP();
-            request->send(200);
-        });
-    server.on(
-        "/api/v1/wp/disable",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            disableWP();
-            request->send(200);
-        });
-
-    // adc
-    server.on(
-        "/api/v1/adc/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handleBodyADC(request, data, len, index, total);
-        });
-
-    // limits
-    server.on(
-        "/api/v1/limits/set",
-        HTTP_POST,
-        [](AsyncWebServerRequest *request)
-        {
-            if (request->getResponse() == nullptr)
-            {
-                request->send(400);
-            }
-        },
-        NULL,
-        [](AsyncWebServerRequest *request,
-           uint8_t *data,
-           size_t len,
-           size_t index,
-           size_t total)
-        {
-            handleBodyLimits(request, data, len, index, total);
-        });
-
-    // reboot
-    server.on(
-        "/api/v1/reboot",
-        HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
-        {
-            saveConfiguration(config);
-            reboot();
-            request->send(200);
-        });
+    onProtobufPost("/api/v1/relay", handleBodyRelay);
+    onCommandPost("/api/v1/auto/disable", NetworkCommandType::AutoDisable);
+    onProtobufPost("/api/v1/pump/time", handlePumpTime);
+    onProtobufPost("/api/v1/mqtt/set", handleBodyMqtt);
+    onCommandPost("/api/v1/mqtt/enable", NetworkCommandType::MqttEnable);
+    onCommandPost("/api/v1/mqtt/disable", NetworkCommandType::MqttDisable);
+    onCommandPost("/api/v1/sensors/reset", NetworkCommandType::ResetSensors);
+    onCommandPost("/api/v1/alarms/reset", NetworkCommandType::ResetAlarms);
+    onProtobufPost("/api/v1/wp/set", handleBodyAnalogSensor);
+    onCommandPost("/api/v1/wp/enable", NetworkCommandType::WpEnable);
+    onCommandPost("/api/v1/wp/disable", NetworkCommandType::WpDisable);
+    onProtobufPost("/api/v1/adc/set", handleBodyADC);
+    onProtobufPost("/api/v1/limits/set", handleBodyLimits);
+    onCommandPost("/api/v1/reboot", NetworkCommandType::Reboot);
+    onCommandPost("/api/v1/config/reset", NetworkCommandType::ResetConfig);
 
     // config
     server.on(
         "/api/v1/config",
         HTTP_GET,
-        [&config](AsyncWebServerRequest *request)
+        [](AsyncWebServerRequest *request)
         {
+            if (!authorizeRequest(request))
+            {
+                return;
+            }
+            domopool_Config snapshot;
+            if (!takeConfigSnapshotMutex())
+            {
+                request->send(503);
+                return;
+            }
+            snapshot = configSnapshot;
+            xSemaphoreGive(configSnapshotMutex);
             uint8_t buffer[2048];
             size_t message_length;
             bool status;
             pb_ostream_t pb_stream = pb_ostream_from_buffer(buffer, sizeof(buffer));
-            status = pb_encode(&pb_stream, domopool_Config_fields, &config);
+            status = pb_encode(&pb_stream, domopool_Config_fields, &snapshot);
             message_length = pb_stream.bytes_written;
             if (status)
             {
@@ -581,19 +820,7 @@ void startServer(domopool_Config &config)
                 request->send(500);
             }
         });
-    server.on(
-        "/api/v1/config/reset",
-        HTTP_POST,
-        [&config](AsyncWebServerRequest *request)
-        {
-            resetConfig();
-            reboot();
-            request->send(200);
-        });
 
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET,OPTIONS,POST");
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "access-control-allow-origin,content-type");
     server.onNotFound(
         [](AsyncWebServerRequest *request)
         {
@@ -611,10 +838,22 @@ void startServer(domopool_Config &config)
 
 bool startNetwork(const char *ssid, const char *password, domopool_Config &config)
 {
-    if (!SPIFFS.begin(true))
+    // SPIFFS only holds the web UI. Losing it must not take down the API, MQTT
+    // or OTA, which are the remote ways to stop the pumps and to repair it.
+    uiStorageReady = SPIFFS.begin(false);
+    if (uiStorageReady)
     {
-        Serial.println("[FS] error on opening SPIFFS");
-    };
+        static bool uploadsRecovered = false;
+        if (!uploadsRecovered)
+        {
+            recoverUiUploads();
+            uploadsRecovered = true;
+        }
+    }
+    else
+    {
+        Serial.println("[FS] error on opening SPIFFS, web UI unavailable");
+    }
     Serial.print(F("[WiFi] Connecting "));
     WiFi.begin(ssid, password);
 
@@ -661,8 +900,22 @@ void restartNetwork(const char *ssid, const char *password, domopool_Config &con
     config.states.net_active = startNetwork(ssid, password, config);
 }
 
+static bool serializeMqtt(JsonDocument &doc, char *output, size_t capacity)
+{
+    return jsonFitsBuffer(serializeJson(doc, output, capacity), capacity);
+}
+
 void sendMetricsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled)
+    {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.metrics = true;
+        return;
+    }
     static unsigned long lastMetricsMs = 0;
     unsigned long nowMs = millis();
     if (lastMetricsMs != 0 && nowMs - lastMetricsMs < 10000)
@@ -674,25 +927,31 @@ void sendMetricsMqtt(domopool_Config &config)
     JsonDocument doc;
     metrics2doc(config, doc);
     char output[512];
-    serializeJson(doc, output, sizeof(output));
-    if (!mqttClient.publish("domopool/metrics", output))
-    {
-        config.alarms.mqtt.metrics = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.metrics = false;
-    // }
+    config.alarms.mqtt.metrics = !serializeMqtt(doc, output, sizeof(output)) ||
+        !mqttClient.publish("domopool/metrics", output);
 }
 
 void sendStatesMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled)
+    {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.states = true;
+        return;
+    }
     static char lastPayload[384] = "";
     static unsigned long lastSentMs = 0;
     JsonDocument doc;
     states2doc(config, doc);
     char output[384];
-    serializeJson(doc, output, sizeof(output));
+    if (!serializeMqtt(doc, output, sizeof(output)))
+    {
+        config.alarms.mqtt.states = true;
+        return;
+    }
     unsigned long nowMs = millis();
     if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
     {
@@ -700,24 +959,30 @@ void sendStatesMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    if (!mqttClient.publish("domopool/states", output))
-    {
-        config.alarms.mqtt.states = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.states = false;
-    // }
+    config.alarms.mqtt.states = !mqttClient.publish("domopool/states", output);
 }
 
 void sendAlarmsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled)
+    {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.alarms = true;
+        return;
+    }
     static char lastPayload[512] = "";
     static unsigned long lastSentMs = 0;
     JsonDocument doc;
     alarms2doc(config, doc);
     char output[512];
-    serializeJson(doc, output, sizeof(output));
+    if (!serializeMqtt(doc, output, sizeof(output)))
+    {
+        config.alarms.mqtt.alarms = true;
+        return;
+    }
     unsigned long nowMs = millis();
     if (strcmp(output, lastPayload) == 0 && lastSentMs != 0 && nowMs - lastSentMs < 30000)
     {
@@ -725,30 +990,25 @@ void sendAlarmsMqtt(domopool_Config &config)
     }
     strlcpy(lastPayload, output, sizeof(lastPayload));
     lastSentMs = nowMs == 0 ? 1 : nowMs;
-    if (!mqttClient.publish("domopool/alarms", output))
-    {
-        config.alarms.mqtt.alarms = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.alarms = false;
-    // }
+    config.alarms.mqtt.alarms = !mqttClient.publish("domopool/alarms", output);
 }
 
 void sendTempsMqtt(domopool_Config &config)
 {
+    if (!config.network.mqtt.enabled)
+    {
+        return;
+    }
+    if (!mqttClient.connected())
+    {
+        config.alarms.mqtt.temps = true;
+        return;
+    }
     JsonDocument doc;
     temps2doc(config, doc);
     char output[256];
-    serializeJson(doc, output, sizeof(output));
-    if (!mqttClient.publish("domopool/temps", output))
-    {
-        config.alarms.mqtt.temps = true;
-    }
-    // else
-    // {
-    //     config.alarms.mqtt.alarms = false;
-    // }
+    config.alarms.mqtt.temps = !serializeMqtt(doc, output, sizeof(output)) ||
+        !mqttClient.publish("domopool/temps", output);
 }
 
 void reconnect()
@@ -775,11 +1035,23 @@ void reconnect()
 
 void handleNetwork(domopool_Config &config)
 {
+    processNetworkCommands(config);
+    static char lastAppliedServer[sizeof(config.network.mqtt.server)] = "";
+    postEnabled.store(config.network.allow_post, std::memory_order_release);
     if (WiFi.isConnected())
     {
         ArduinoOTA.handle();
         if (config.network.mqtt.enabled)
         {
+            if (strcmp(lastAppliedServer, config.network.mqtt.server) != 0)
+            {
+                mqttClient.setServer(config.network.mqtt.server, 1883);
+                strlcpy(lastAppliedServer, config.network.mqtt.server, sizeof(lastAppliedServer));
+                if (mqttClient.connected())
+                {
+                    mqttClient.disconnect();
+                }
+            }
             if (!mqttClient.connected())
             {
                 unsigned long nowMs = millis();
@@ -807,5 +1079,10 @@ void handleNetwork(domopool_Config &config)
     {
         stopNetwork();
         config.states.net_active = false;
+    }
+    if (takeConfigSnapshotMutex())
+    {
+        configSnapshot = config;
+        xSemaphoreGive(configSnapshotMutex);
     }
 }

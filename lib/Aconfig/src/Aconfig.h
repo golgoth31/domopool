@@ -24,7 +24,8 @@ void setForceCheck();
 void startMqtt();
 void stopMqtt();
 void setMqtt(String server);
-void resetConfig();
+// Returns false if the reset could not be recorded; do not reboot in that case.
+bool resetConfig();
 void reboot();
 void setWP(domopool_AnalogSensor &analog);
 void enableWP();

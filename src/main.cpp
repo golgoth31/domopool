@@ -13,6 +13,7 @@
 #include <Asensors.h>
 #include <Atime.h>
 #include <Adisplay.h>
+#include <TemperatureSafety.h>
 #include "config.h"
 
 #define ONE_WIRE_BUS 25
@@ -35,12 +36,11 @@
 // #define DTOUCH_IRQ 2
 
 // configure timed actions
-unsigned long lastReadingTime = 0;
-int count_time_10s = 0;   // used to trigger action every 30s (15*2s)
-int count_time_30s = 0;   // used to trigger action every 30s (15*2s)
-int count_time_10min = 0; // used to trigger action every 30min (60*30s)
-int count_time_30min = 0; // used to trigger action every 30min (60*30s)
-int count_time_24h = 0;   // used to trigger action every 24h (2880*30)
+unsigned long lastReadingTime = 0; // millis() of the last sensor read (one read every 2 seconds)
+int count_time_10s = 0;   // used to trigger action every 10 seconds (5*2s)
+int count_time_30s = 0;   // used to trigger action every 30 seconds (3*10s)
+int count_time_10min = 0; // used to trigger action every 10 minutes (60*10s)
+int count_time_30min = 0; // used to trigger action every 30 minutes (180*10s)
 
 // Setup a oneWire instance to communicate with any OneWire devices
 OneWire ow(ONE_WIRE_BUS);
@@ -52,6 +52,8 @@ ADS1115 ads(0x48);
 domopool_Config config = domopool_Config_init_default;
 
 bool booted = false;
+bool configReady = false;
+bool watchdogReady = false;
 
 void setup(void)
 {
@@ -63,11 +65,17 @@ void setup(void)
         delay(10);
     }
 
-    initConfig();
-    setOtaPassword(otaPassword);
+    configReady = initConfig();
     pumpInit(config, filterPin, chPin, phPin);
     lightInit(lightPin);
 
+    if (!configReady)
+    {
+        Serial.println(F("[Conf] fatal: preferences unavailable"));
+        return;
+    }
+
+    setOtaPassword(otaPassword);
     initDisplay();
 
     loadDefaultConfig(config);
@@ -116,13 +124,28 @@ void setup(void)
     };
     if (esp_task_wdt_reconfigure(&wdt_config) != ESP_OK)
     {
-        esp_task_wdt_init(&wdt_config);
+        if (esp_task_wdt_init(&wdt_config) != ESP_OK)
+        {
+            Serial.println(F("[Watchdog] init failed"));
+            return;
+        }
     }
-    esp_task_wdt_add(NULL);
+    if (esp_task_wdt_add(NULL) != ESP_OK)
+    {
+        Serial.println(F("[Watchdog] add failed"));
+        return;
+    }
+    watchdogReady = true;
 }
 
 void loop(void)
 {
+    if (!configReady)
+    {
+        delay(1000);
+        return;
+    }
+
     displayPressed(config);
     handleNetwork(config);
 
@@ -139,6 +162,10 @@ void loop(void)
         setLightState(config);
 
         getWP(config, ads);
+        if (sensorRegistrationPending())
+        {
+            getDS18B20(config, tempSensors);
+        }
 
         if (!config.states.startup)
         {
@@ -148,10 +175,7 @@ void loop(void)
             displayServices(config);
 
             setFilterState(config, hour());
-            if (config.sensors.ph.enabled)
-            {
-                setPhState(config);
-            }
+            setPhState(config);
             displayRelay(config);
         }
         else
@@ -166,7 +190,10 @@ void loop(void)
         sendStatesMqtt(config);
 
         // reset watchdog;
-        esp_task_wdt_reset();
+        if (watchdogReady)
+        {
+            esp_task_wdt_reset();
+        }
 
         count_time_10s++;
         lastReadingTime = millis();
@@ -196,7 +223,9 @@ void loop(void)
     if (count_time_30s == 3)
     {
         Serial.println(F("*** 30s ***"));
-        if (config.pump.force_filter)
+        // Also retry quickly while a probe is failing, instead of every 10 minutes.
+        if (config.pump.force_filter || isInvalidTemp(config.metrics.twater) ||
+            isInvalidTemp(config.metrics.tamb))
         {
             getDS18B20(config, tempSensors);
         }
@@ -217,10 +246,7 @@ void loop(void)
 
     if (count_time_10min >= 60)
     {
-        if (config.pump.automatic)
-        {
-            getDS18B20(config, tempSensors);
-        }
+        getDS18B20(config, tempSensors);
         sendTempsMqtt(config);
 
         count_time_10min = 0;
