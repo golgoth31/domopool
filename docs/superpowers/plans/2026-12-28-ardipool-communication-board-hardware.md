@@ -33,6 +33,14 @@
 
 ---
 
+## Décisions issues de la revue de la Task 3
+
+- **Schéma monolithique retiré :** `wiring/ardipool/ardipool.kicad_sch` ne fait plus partie de l’architecture. Sa sous-feuille `extensionBoard.kicad_sch` est supprimée ; l’ancien état reste dans l’historique Git.
+- **Nets d’alimentation :** la broche 1x05 n° 2 de J1 (nommée `VIN_5V`) porte le net `VIN_5V_IN`. `VIN_5V` est le rail protégé, après F1 et D1 ; toutes les charges, dont VCC relais, l’utilisent.
+- **Connecteurs déjà placés :** les Tasks 4 et 5 câblent J3 à J12 existants sans en ajouter de doublons.
+
+---
+
 ## Task 1: Références de commande et nomenclature
 
 **Files:**
@@ -50,13 +58,16 @@
 | Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
-| Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |
+| Régulateur 3,3 V | 1 | TI `TPS76933EVM-127`, module LDO 3,3 V / 100 mA, condensateurs inclus | https://www.ti.com/lit/pdf/slvu024 | Bornes du module (distinctes des repères du schéma) : J1 IN (3–6 V) sur VIN_5V, J2 GND, J3 OUT vers 3V3 ; EN déjà activé, pas de J4 ni de JP1 (SLVU024). |
 | Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
 | Connecteur relais | 1 | Bornier à vis 6 broches pas 2,54 mm, Adafruit `2135` | https://www.adafruit.com/product/2135 | GND, IN1, IN2, IN3, IN4, VCC. |
 | Connecteur analogique | 1 | Bornier à vis 5 broches pas 2,54 mm, Adafruit `2139` | https://www.adafruit.com/product/2139 | A0, A1, A2, A3, GND. |
 | Pile RTC | 1 | CR1220 3 V | https://www.adafruit.com/product/380 | Nécessaire avec le breakout Adafruit 3013. |
 | Fusible | 1 | Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm | https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/cartridge-fuses/5x20mm-fuses-cartridge-fuses/217/0217001 | Protection de VIN_5V ; prévoir le support de fusible associé. |
-| Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série sur VIN_5V. |
+| Porte-fusible | 2 | Littelfuse série 111, clip `111501` | https://m.littelfuse.com/~/media/electronics/datasheets/fuse_clips/littelfuse_fuse_clip_111_519_datasheet.pdf.pdf | Deux clips pour F1 (une seule empreinte, une seule référence) ; vérifier l’empreinte avant la Task 7. |
+| Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série entre le fusible et VIN_5V ; vérifier l’empreinte avant la Task 7. |
+| Condensateur C1 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Sur le rail 3V3 ; vérifier l’empreinte avant la Task 7. |
+| Condensateur C2 | 1 | 10 µF, 25 V, électrolytique radial, D5 mm, pas 2,00 mm | Composant passif standard | Sur le rail 3V3, respecter la polarité ; vérifier l’empreinte avant la Task 7. |
 | Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 4 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
@@ -129,11 +140,11 @@ git commit -m "chore(wiring): prepare communication board KiCad project"
 
 - [ ] **Step 1: Draw the universal controller connector**
 
-Create a five-pin connector with pin 1 GND, pin 2 VIN_5V, pin 3 SDA, pin 4 SCL, and pin 5 DQ. Add labels exactly matching the spec.
+Create a five-pin connector with pin 1 GND, pin 2 VIN_5V, pin 3 SDA, pin 4 SCL, and pin 5 DQ. Label the pin 2 net `VIN_5V_IN`; `VIN_5V` is the protected rail after F1 and D1. Other labels match the spec.
 
 - [ ] **Step 2: Add input protection and the regulator module connector**
 
-Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in series on VIN_5V. Connect the AMS1117-3.3 module connector as VIN, GND, OUT. Keep the capacitors fitted on the regulator module and add 100 nF and 10 µF capacitors on the regulated 3V3 rail.
+Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in series on VIN_5V. Connect the TI TPS76933EVM-127 module (SLVU024) as J1 IN, J2 GND, J3 OUT; its enable is tied on the module. Keep the capacitors fitted on the regulator module and add 100 nF and 10 µF capacitors on the regulated 3V3 rail.
 
 - [ ] **Step 3: Add power distribution**
 
@@ -160,6 +171,8 @@ git commit -m "feat(wiring): add communication board power and controller interf
 - Consumes: `3V3`, `GND`, `SDA`, `SCL`, and `DQ` from Task 3.
 - Produces: MCP23017, ADS1115, DS3231, analog, and probe connectors with verified addresses.
 
+Wire the module connectors already placed in Task 3 (J3, J6–J11); do not add duplicates.
+
 - [ ] **Step 1: Connect the MCP23017 breakout**
 
 Connect the Adafruit MCP23017 `5346` directly to regulated 3V3/GND and to SDA/SCL only through JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET). The module's onboard connectors touch nothing on the daughter board and are intentionally omitted from its symbol and footprint. Leave A0/A1/A2 open for the default `0x20` address. Leave RESET, INTA and INTB unconnected with intentional no-connect markers; the manufacturer network provides the reset pull-up. Route GPA0 to TXS0108E A1, GPA1 to A2, GPA2 to A3, and GPA3 to A4. Leave GPA4–GPA7 and GPB0–GPB7 available on the logical header.
@@ -174,7 +187,7 @@ Connect VCC to 3V3, GND to GND, SDA to SDA, and SCL to SCL. Connect the CR1220 h
 
 - [ ] **Step 4: Connect the DS18B20 bus**
 
-Create three identical three-pin probe connectors with pin 1 GND, pin 2 DQ, and pin 3 VDD. Join all DQ pins to the DQ net, all VDD pins to 3V3, and all GND pins to GND. Place one 2,7 kΩ resistor from DQ to 3V3.
+Wire the three probe connectors already placed (J8–J10: pin 1 GND, pin 2 DQ, pin 3 VDD); do not add duplicates. Join all DQ pins to the DQ net, all VDD pins to 3V3, and all GND pins to GND. Place one 2,7 kΩ resistor from DQ to 3V3.
 
 - [ ] **Step 5: Add I²C pull-ups**
 
@@ -201,6 +214,8 @@ git commit -m "feat(wiring): connect communication board sensors and I2C expande
 - Consumes: MCP23017 GPA0 to GPA3 and power nets from Tasks 3 and 4.
 - Produces: TXS0108E B1 to B4 connected to the six-pin relay connector.
 
+Wire the module connectors already placed in Task 3 (J4, J5, J12); do not add duplicates.
+
 - [ ] **Step 1: Connect the TXS0108E breakout**
 
 Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23017 GPA0 to GPA3. Connect B1 to B4 to relay IN1 to IN4. Tie unused A5 to A8 and B5 to B8 to GND.
@@ -211,7 +226,7 @@ Place four 10 kΩ resistors from B1 to B4 to VIN_5V so the relay inputs remain i
 
 - [ ] **Step 3: Create the relay connector**
 
-Create a six-pin terminal with pin 1 GND, pin 2 IN1, pin 3 IN2, pin 4 IN3, pin 5 IN4, and pin 6 VCC. Do not create pads for NO, NC, or COM contacts.
+Wire the existing six-pin terminal J12 (no duplicate): pin 1 GND, pin 2 IN1, pin 3 IN2, pin 4 IN3, pin 5 IN4, and pin 6 VCC. Do not create pads for NO, NC, or COM contacts.
 
 - [ ] **Step 4: Validate the relay netlist**
 
@@ -258,6 +273,8 @@ git commit -m "fix(wiring): validate communication board schematic"
 **Interfaces:**
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
+
+**Task 3 review prerequisite:** check the F1 clips (Littelfuse 111501), D1, C1, C2 and TPS76933EVM-127 footprints against the purchased parts.
 
 **Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. The Adafruit MCP23017 `5346` combined footprint uses the manufacturer PCB geometry: 43.18 × 17.78 mm outline with a 0.5 mm courtyard, 26 logical header signals, 16 optional ground pads jumpered to GND, and four 2.5 mm mounting holes. All 46 pads/holes are through-hole; header drills are 1.0 mm with 1.778 mm pads. Onboard connectors are omitted, and fab-layer pin names, header labels, and six silkscreen pin-1 markers identify orientation. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
 

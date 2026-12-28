@@ -1,12 +1,12 @@
-(footprint "AMS1117_1x03"
+(footprint "TPS76933EVM_127"
 	(version 20260206)
 	(generator "communicationModules-generator")
 	(generator_version "1.0")
 	(layer "F.Cu")
-	(descr "AMS1117-3.3 module header, logical order VIN/GND/OUT; physical pin order, module body and drill are UNVERIFIED; verify before Task 7; header/body outline 8.08 x 4 mm; F.CrtYd extends 0.5 mm beyond outline; module-body keep-out and physical verification remain required before Task 7")
+	(descr "TI TPS76933EVM-127 LDO module (SLVU024): 1 J1 IN (3-6 V), 2 J2 GND, 3 J3 OUT (3.3 V, 100 mA), 2.54 mm pitch; board 13.97 x 9.40 mm; EN tied on module; vertical mounting assumed; verify thickness, clip size, drill and orientation before Task 7")
 	(tags "through-hole connector module header 2.54mm courtyard")
 	(property "Reference" "REF**"
-		(at 2.54 -3 0)
+		(at 2.54 -3.75 0)
 		(layer "F.SilkS")
 		(effects
 			(font
@@ -15,8 +15,8 @@
 			)
 		)
 	)
-	(property "Value" "AMS1117_1x03"
-		(at 2.54 3 0)
+	(property "Value" "TPS76933EVM_127"
+		(at 2.54 3.75 0)
 		(layer "F.Fab")
 		(effects
 			(font
@@ -25,7 +25,7 @@
 			)
 		)
 	)
-	(property "Datasheet" "https://www.amazon.com/dp/B08CDMZMDN"
+	(property "Datasheet" "https://www.ti.com/lit/pdf/slvu024"
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
@@ -36,7 +36,7 @@
 			)
 		)
 	)
-	(property "Description" "AMS1117-3.3 module header, logical order VIN/GND/OUT; physical pin order, module body and drill are UNVERIFIED; verify before Task 7; header/body outline 8.08 x 4 mm; F.CrtYd extends 0.5 mm beyond outline; module-body keep-out and physical verification remain required before Task 7"
+	(property "Description" "TI TPS76933EVM-127 LDO module (SLVU024): 1 J1 IN (3-6 V), 2 J2 GND, 3 J3 OUT (3.3 V, 100 mA), 2.54 mm pitch; board 13.97 x 9.40 mm; EN tied on module; vertical mounting assumed; verify thickness, clip size, drill and orientation before Task 7"
 		(at 0 0 0)
 		(layer "F.Fab")
 		(hide yes)
@@ -50,8 +50,8 @@
 	(attr through_hole)
 	(duplicate_pad_numbers_are_jumpers no)
 	(fp_rect
-		(start -1.5 -2)
-		(end 6.58 2)
+		(start -2.16 -2.25)
+		(end 7.24 2.25)
 		(stroke
 			(width 0.15)
 			(type solid)
@@ -60,8 +60,8 @@
 		(layer "F.SilkS")
 	)
 	(fp_rect
-		(start -1.5 -2)
-		(end 6.58 2)
+		(start -2.16 -2.25)
+		(end 7.24 2.25)
 		(stroke
 			(width 0.1)
 			(type solid)
@@ -70,8 +70,8 @@
 		(layer "F.Fab")
 	)
 	(fp_rect
-		(start -2 -2.5)
-		(end 7.08 2.5)
+		(start -2.66 -2.75)
+		(end 7.74 2.75)
 		(stroke
 			(width 0.05)
 			(type solid)

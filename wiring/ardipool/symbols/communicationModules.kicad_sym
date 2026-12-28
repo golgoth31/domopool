@@ -740,7 +740,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "AMS1117_1x03"
+	(symbol "TPS76933EVM_127"
 		(pin_names
 			(offset 0.762)
 		)
@@ -759,7 +759,7 @@
 				)
 			)
 		)
-		(property "Value" "AMS1117_1x03"
+		(property "Value" "TPS76933EVM_127"
 			(at 6.35 -5.08 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -769,7 +769,7 @@
 				)
 			)
 		)
-		(property "Footprint" "communicationModules:AMS1117_1x03"
+		(property "Footprint" "communicationModules:TPS76933EVM_127"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -780,7 +780,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://www.amazon.com/dp/B08CDMZMDN"
+		(property "Datasheet" "https://www.ti.com/lit/pdf/slvu024"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -791,7 +791,7 @@
 				)
 			)
 		)
-		(property "Description" "AMS1117-3.3 module header, logical order VIN/GND/OUT; physical pin order, module body and drill are UNVERIFIED; verify before Task 7"
+		(property "Description" "TI TPS76933EVM-127 LDO module (SLVU024): 1 J1 IN (3-6 V), 2 J2 GND, 3 J3 OUT (3.3 V, 100 mA), 2.54 mm pitch; board 13.97 x 9.40 mm; EN tied on module; vertical mounting assumed; verify thickness, clip size, drill and orientation before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -824,7 +824,7 @@
 				)
 			)
 		)
-		(symbol "AMS1117_1x03_1_1"
+		(symbol "TPS76933EVM_127_1_1"
 			(rectangle
 				(start 0 3.81)
 				(end 12.7 -3.81)
@@ -875,7 +875,7 @@
 			(pin passive line
 				(at -5.08 -2.54 0)
 				(length 5.08)
-				(name "OUT"
+				(name "VOUT"
 					(effects
 						(font
 							(size 1.0 1.0)
