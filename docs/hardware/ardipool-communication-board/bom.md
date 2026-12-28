@@ -5,6 +5,7 @@
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
 | Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
+| Buffer relais | 1 | TI `SN74AHCT125N`, 74AHCT125 non inverseur, DIP-14 (U1) | https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf | Alimenté par VIN_5V (4,5 à 5,5 V) ; les quatre OE sur `BUF_EN`. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Seul ce module est supporté par cette revision de PCB. |
 | Régulateur 3,3 V | 1 | TI `TPS76933EVM-127`, module LDO 3,3 V / 100 mA, condensateurs inclus | https://www.ti.com/lit/pdf/slvu024 | Bornes du module (distinctes des repères du schéma) : J1 IN (3–6 V) sur VIN_5V, J2 GND, J3 OUT vers 3V3 ; EN déjà activé, pas de J4 ni de JP1 (SLVU024). |
 | Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
@@ -16,7 +17,8 @@
 | Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série entre le fusible et VIN_5V ; vérifier l’empreinte avant la Task 7. |
 | Condensateur C1 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Sur le rail 3V3 ; vérifier l’empreinte avant la Task 7. |
 | Condensateur C2 | 1 | 10 µF, 25 V, électrolytique radial, D5 mm, pas 2,00 mm | Composant passif standard | Sur le rail 3V3, respecter la polarité ; vérifier l’empreinte avant la Task 7. |
-| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 4 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
+| Condensateurs C3, C4 | 2 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | C3 : découplage de U1 (VIN_5V/GND) ; C4 : temporisation entre VIN_5V et `BUF_EN` ; vérifier l’empreinte avant la Task 7. |
+| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 9 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ (R1), deux 4,7 kΩ (R2, R3) et neuf 10 kΩ (R4 à R12). |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
 ## Compatibilité du module RTC
