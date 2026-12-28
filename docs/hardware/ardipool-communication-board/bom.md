@@ -5,7 +5,7 @@
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
 | Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
-| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
+| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Seul ce module est supporté par cette revision de PCB. |
 | Régulateur 3,3 V | 1 | TI `TPS76933EVM-127`, module LDO 3,3 V / 100 mA, condensateurs inclus | https://www.ti.com/lit/pdf/slvu024 | Bornes du module (distinctes des repères du schéma) : J1 IN (3–6 V) sur VIN_5V, J2 GND, J3 OUT vers 3V3 ; EN déjà activé, pas de J4 ni de JP1 (SLVU024). |
 | Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
 | Connecteur relais | 1 | Bornier à vis 6 broches pas 2,54 mm, Adafruit `2135` | https://www.adafruit.com/product/2135 | GND, IN1, IN2, IN3, IN4, VCC. |
@@ -19,9 +19,9 @@
 | Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 4 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
-## Substitution du module RTC
+## Compatibilité du module RTC
 
-Le breakout Adafruit 3013 est le module DS3231 prêt à l’emploi préféré. Si un module ZS-042 générique est utilisé à la place, vérifier son circuit de charge de pile avant d’installer une pile CR2032 non rechargeable ; utiliser une pile LIR2032 uniquement lorsque le module est prévu pour la recharge.
+Seul le breakout Adafruit 3013 avec pile CR1220 est supporté par cette revision de PCB. Le module ZS-042 générique n’est pas compatible avec le connecteur J7 et ne doit pas être substitué sans redessiner l’empreinte.
 
 ## Adresses I²C
 

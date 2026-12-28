@@ -57,7 +57,7 @@
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
 | Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
-| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
+| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Seul ce module est supporté par cette revision de PCB. |
 | Régulateur 3,3 V | 1 | TI `TPS76933EVM-127`, module LDO 3,3 V / 100 mA, condensateurs inclus | https://www.ti.com/lit/pdf/slvu024 | Bornes du module (distinctes des repères du schéma) : J1 IN (3–6 V) sur VIN_5V, J2 GND, J3 OUT vers 3V3 ; EN déjà activé, pas de J4 ni de JP1 (SLVU024). |
 | Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
 | Connecteur relais | 1 | Bornier à vis 6 broches pas 2,54 mm, Adafruit `2135` | https://www.adafruit.com/product/2135 | GND, IN1, IN2, IN3, IN4, VCC. |
@@ -73,7 +73,7 @@
 
 - [x] **Step 2: Record the module substitution rule**
 
-Add a note stating that Adafruit 3013 is the preferred ready-made DS3231 module. If a generic ZS-042 is used instead, verify its battery charging circuit before installing a non-rechargeable CR2032 cell; use an LIR2032 only when the module is designed for charging.
+Add a note stating that only the Adafruit 3013 with CR1220 is supported by this PCB revision. The generic ZS-042 is not footprint-compatible and must not be substituted without redesigning connector J7.
 
 - [x] **Step 3: Validate the BOM against the spec**
 
