@@ -6,7 +6,7 @@
 
 **Architecture:** Une carte fille unique utilise des modules prêts à l’emploi et un expandeur MCP23017 pour les quatre relais. Deux adaptateurs de câbles permettent d’utiliser l’ArduiTouch ou le JC2432W328C sans modifier le module 4 relais.
 
-**Tech Stack:** KiCad 10.0.9, modules ADS1115/DS3231/MCP23017/TXS0108E, buffer 74AHCT125, connecteurs 2,54 mm, documentation Markdown.
+**Tech Stack:** KiCad 10.0.9, modules ADS1115/DS3231/MCP23017/TXS0108E, buffer 74HC125, connecteurs 2,54 mm, documentation Markdown.
 
 **Spec:** `docs/superpowers/specs/2026-12-28-ardipool-communication-board-design.md`
 
@@ -57,7 +57,7 @@
 | ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
 | Expandeur relais | 1 | Adafruit MCP23017 I2C GPIO Expander Breakout STEMMA QT/Qwiic `5346` | https://www.adafruit.com/product/5346 | « 3 V or 5 V power and logic; I²C levels follow VCC, so power from 3V3 » ; adresse par défaut `0x20` ; I²C uniquement via JP5 (1 VCC, 2 GND, 3 SCL, 4 SDA, 5 RESET) ; laisser A0/A1/A2 ouverts. |
 | Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
-| Buffer relais | 1 | TI `SN74AHCT125N`, 74AHCT125 non inverseur, DIP-14 (U1) | https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf | Alimenté par VIN_5V (4,5 à 5,5 V) ; les quatre OE sur `BUF_EN`. |
+| Buffer relais | 1 | TI `SN74HC125N`, 74HC125 non inverseur, DIP-14 (U1) | https://www.ti.com/lit/ds/symlink/sn74hc125.pdf | Alimenté par VIN_5V (2 à 6 V) ; les quatre OE sur GND. |
 | RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Seul ce module est supporté par cette revision de PCB. |
 | Régulateur 3,3 V | 1 | TI `TPS76933EVM-127`, module LDO 3,3 V / 100 mA, condensateurs inclus | https://www.ti.com/lit/pdf/slvu024 | Bornes du module (distinctes des repères du schéma) : J1 IN (3–6 V) sur VIN_5V, J2 GND, J3 OUT vers 3V3 ; EN déjà activé, pas de J4 ni de JP1 (SLVU024). |
 | Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
@@ -69,8 +69,8 @@
 | Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série entre le fusible et VIN_5V ; vérifier l’empreinte avant la Task 7. |
 | Condensateur C1 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Sur le rail 3V3 ; vérifier l’empreinte avant la Task 7. |
 | Condensateur C2 | 1 | 10 µF, 25 V, électrolytique radial, D5 mm, pas 2,00 mm | Composant passif standard | Sur le rail 3V3, respecter la polarité ; vérifier l’empreinte avant la Task 7. |
-| Condensateurs C3, C4 | 2 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | C3 : découplage de U1 (VIN_5V/GND) ; C4 : temporisation entre VIN_5V et `BUF_EN` ; vérifier l’empreinte avant la Task 7. |
-| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 9 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ (R1), deux 4,7 kΩ (R2, R3) et neuf 10 kΩ (R4 à R12). |
+| Condensateur C3 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Découplage de U1 (VIN_5V/GND) ; vérifier l’empreinte avant la Task 7. |
+| Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 8 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ (R1), deux 4,7 kΩ (R2, R3) et huit 10 kΩ (R4 à R11). |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
 
 - [x] **Step 2: Record the module substitution rule**
@@ -214,17 +214,17 @@ git commit -m "feat(wiring): connect communication board sensors and I2C expande
 
 **Interfaces:**
 - Consumes: MCP23017 GPA0 to GPA3 and power nets from Tasks 3 and 4.
-- Produces: TXS0108E B1 to B4 connected through the 74AHCT125 buffer (U1) to the six-pin relay connector.
+- Produces: TXS0108E B1 to B4 connected through the 74HC125 buffer (U1) to the six-pin relay connector.
 
 Wire the module connectors already placed in Task 3 (J4, J5, J12); do not add duplicates.
 
 - [ ] **Step 1: Connect the TXS0108E breakout**
 
-Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23017 GPA0 to GPA3. Connect B1 to B4 to 74AHCT125 inputs A1 to A4. Tie unused A5 to A8 and B5 to B8 to GND.
+Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23017 GPA0 to GPA3. Connect B1 to B4 to 74HC125 inputs A1 to A4. Tie unused A5 to A8 and B5 to B8 to GND.
 
-- [ ] **Step 2: Add the relay buffer, pull-ups and enable delay**
+- [ ] **Step 2: Add the relay buffer and pull-ups**
 
-Add one SN74AHCT125N DIP-14 (U1, non-inverting) supplied from VIN_5V, with C3 = 100 nF from VIN_5V to GND. Connect Y1 to Y4 to relay IN1 to IN4. Tie all four OE pins to `BUF_EN`, with R12 = 10 kΩ from `BUF_EN` to GND and C4 = 100 nF from `BUF_EN` to VIN_5V, so the outputs stay high-impedance at power-on. Place R8 to R11 (10 kΩ) from A1 to A4 to VIN_5V and R4 to R7 (10 kΩ) from Y1 to Y4 to VIN_5V so the relay inputs remain inactive during reset.
+Add one SN74HC125N DIP-14 (U1, non-inverting) supplied from VIN_5V, with C3 = 100 nF from VIN_5V to GND. Connect Y1 to Y4 to relay IN1 to IN4. Tie all four OE pins (1, 4, 10, 13) directly to GND. Place R8 to R11 (10 kΩ) from A1 to A4 to VIN_5V and R4 to R7 (10 kΩ) from Y1 to Y4 to VIN_5V so the relay inputs remain inactive during reset.
 
 - [ ] **Step 3: Create the relay connector**
 
@@ -276,7 +276,7 @@ git commit -m "fix(wiring): validate communication board schematic"
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
 
-**Task 5 review prerequisite:** check the U1 DIP-14 and C3/C4 footprints against the purchased parts; place C3 next to U1.
+**Task 5 review prerequisite:** check the U1 DIP-14 and C3 footprints against the purchased parts; place C3 next to U1. After assembly, measure VIN_5V at U1 (pin 14) under relay load and the low level on BUF_A1 to BUF_A4 (U1 requirement: ≤ 0.8 V), and confirm that no relay switches at power-on, power-down or controller reset.
 
 **Task 3 review prerequisite:** check the F1 clips (Littelfuse 111501), D1, C1, C2 and TPS76933EVM-127 footprints against the purchased parts.
 
@@ -284,7 +284,7 @@ git commit -m "fix(wiring): validate communication board schematic"
 
 - [ ] **Step 1: Import the schematic and place modules**
 
-Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23017, TXS0108E, 74AHCT125, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
+Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23017, TXS0108E, 74HC125, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
 
 - [ ] **Step 2: Add board outline and mounting holes**
 
@@ -370,7 +370,7 @@ Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` VCC
 
 - [ ] **Step 4: Write test procedures**
 
-Include visual inspection, continuity checks, VIN_5V and 3V3 measurements, I²C address scan, DS18B20 read, ADS1115 A3 read, DS3231 read, and four-relay off/on tests. Include the reset test proving all relays remain off.
+Include visual inspection, continuity checks, VIN_5V and 3V3 measurements, I²C address scan, DS18B20 read, ADS1115 A3 read, DS3231 read, and four-relay off/on tests. Measure VIN_5V at U1 (pin 14) under relay load and the low level on BUF_A1 to BUF_A4 (U1 requirement: ≤ 0.8 V). Include power-on, power-down and controller reset tests proving no relay switches.
 
 - [ ] **Step 5: Document firmware profile requirements**
 
