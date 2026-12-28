@@ -43,7 +43,7 @@ Les relais sont initialisés à l’état HIGH/off et activés avec LOW. Cette c
 
 ### 2.2 Schémas KiCad existants
 
-- `wiring/ardipool/ardipool.kicad_sch` reprend globalement les GPIO du firmware, mais constitue une carte monolithique.
+- `wiring/ardipool/ardipool.kicad_sch` reprend globalement les GPIO du firmware, mais constitue une carte monolithique retirée de l’architecture. Sa sous-feuille `extensionBoard.kicad_sch` est supprimée pour éviter les instances incompatibles ; le fichier reste accessible dans l’historique Git.
 - `wiring/ardipool/extensionBoard.kicad_sch` est incomplet : il ne contient ni ESP32, ni DS18B20, ni DS3231 ; l’alimentation de l’ADS1115, son ADDR, le OE du TXS0108E et plusieurs broches ne sont pas correctement raccordés.
 - Le ERC de `extensionBoard.kicad_sch` signale 17 violations, dont des pins non connectées et des labels isolés.
 - Le fichier legacy `ardipool.net` n’est pas une source de référence pour le pinout : il est incohérent avec le schéma KiCad actuel et le firmware.
@@ -88,7 +88,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 | Pression/analogique | module ADS1115 Qoroos 10 broches | Quatre entrées analogiques, adresse par défaut `0x48` |
 | Horloge | module DS3231 ZS-042 avec CR2032 ou breakout Adafruit 3013 avec CR1220 | RTC I²C, adresse `0x68` |
 | Température | sondes DS18B20 existantes | Bus OneWire commun |
-| Alimentation logique | module régulateur AMS1117-3.3 prêt à l’emploi | Alimenter les modules depuis le 5 V disponible |
+| Alimentation logique | module régulateur LDO TPS76933EVM-127 avec condensateurs inclus | Alimenter le rail logique 3,3 V depuis le 5 V disponible |
 | Relais existants | module 4 relais AZ-Delivery | Contacts NO/NC/COM et entrées IN1 à IN4 inchangés |
 
 Les empreintes PCB seront des connecteurs/modules à pas de 2,54 mm ou des borniers. Les circuits intégrés ne seront pas soudés directement sur la carte fille.
@@ -109,7 +109,7 @@ Le connecteur universel de la carte fille expose :
 | 4 | SCL |
 | 5 | DQ OneWire |
 
-Le 5 V alimente le module régulateur 3,3 V et le côté 5 V du TXS0108E. Le 3,3 V régulé alimente les modules de la carte fille.
+Le 5 V alimente le module LDO TPS76933EVM-127 et le côté 5 V du TXS0108E. Le 3,3 V régulé alimente les modules de la carte fille. Le rail d’alimentation des relais reste connecté directement à VIN_5V.
 
 #### Adaptateur ArduiTouch
 
@@ -221,7 +221,7 @@ L’acquisition analogique pH/CH n’est pas implémentée dans le firmware actu
 ## 5. Alimentation et sécurité
 
 - Une entrée 5 V est obligatoire sur l’adaptateur contrôleur.
-- Un module régulateur AMS1117-3.3 prêt à l’emploi fournit le rail logique de la carte fille.
+- Un module régulateur LDO TPS76933EVM-127 fournit le rail logique 3,3 V de la carte fille (100 mA), avec condensateurs d’entrée et de sortie inclus. Le rail d’alimentation des relais reste connecté directement à VIN_5V.
 - Une protection contre l’inversion de polarité et un fusible sont prévus sur VIN_5V.
 - Les masses des modules et du module relais côté logique sont communes.
 - Le module relais reste isolé par ses optocoupleurs lorsque son jumper d’alimentation externe est configuré comme prévu.
