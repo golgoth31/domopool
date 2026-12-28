@@ -1,0 +1,27 @@
+# Nomenclature — Carte fille de communication ArduiPool
+
+| Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
+|---|---:|---|---|---|
+| ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
+| Expandeur relais | 1 | BitWizard IO-Expander, version I²C MCP23008 | http://www.bitwizard.nl/shop/IO-Expander | Module avec connecteurs ; régler les cavaliers d’adresse pour `0x20` et vérifier le pinout avant soudure. |
+| Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
+| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
+| Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |
+| Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
+| Connecteur relais | 1 | Bornier à vis 6 broches pas 2,54 mm, Adafruit `2135` | https://www.adafruit.com/product/2135 | GND, IN1, IN2, IN3, IN4, VCC. |
+| Connecteur analogique | 1 | Bornier à vis 5 broches pas 2,54 mm, Adafruit `2139` | https://www.adafruit.com/product/2139 | A0, A1, A2, A3, GND. |
+| Pile RTC | 1 | CR1220 3 V | https://www.adafruit.com/product/380 | Nécessaire avec le breakout Adafruit 3013. |
+| Fusible | 1 | Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm | https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/cartridge-fuses/5x20mm-fuses-cartridge-fuses/217/0217001 | Protection de VIN_5V ; prévoir le support de fusible associé. |
+| Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série sur VIN_5V. |
+| Résistances | 1 de chaque valeur | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
+| Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
+
+## Substitution du module RTC
+
+Le breakout Adafruit 3013 est le module DS3231 prêt à l’emploi préféré. Si un module ZS-042 générique est utilisé à la place, vérifier son circuit de charge de pile avant d’installer une pile CR2032 non rechargeable ; utiliser une pile LIR2032 uniquement lorsque le module est prévu pour la recharge.
+
+## Adresses I²C
+
+- Expandeur relais MCP23008 : `0x20`
+- ADS1115 : `0x48`
+- DS3231 : `0x68`
