@@ -1,3 +1,5 @@
 (sym_lib_table
-  (lib (name arduitouch)(type Legacy)(uri ${KIPRJMOD}/arduitouch.lib)(options "")(descr ""))
+	(version 7)
+	(lib (name "arduitouch") (type "Legacy") (uri "${KIPRJMOD}/arduitouch.lib") (options "") (descr ""))
+	(lib (name "ardipool-cache") (type "Legacy") (uri "${KIPRJMOD}/ardipool-cache.lib") (options "") (descr "Legacy project cache library"))
 )
