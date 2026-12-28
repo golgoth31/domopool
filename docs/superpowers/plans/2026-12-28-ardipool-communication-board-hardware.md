@@ -72,6 +72,7 @@
 | Condensateur C3 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Découplage de U1 (VIN_5V/GND) ; vérifier l’empreinte avant la Task 7. |
 | Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 8 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ (R1), deux 4,7 kΩ (R2, R3) et huit 10 kΩ (R4 à R11). |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
+| Support U1 | 1 | Support DIP-14 pour le buffer 74HC125 | Composant standard | Permet de monter U1 sans souder le circuit intégré directement sur la carte fille. |
 
 - [x] **Step 2: Record the module substitution rule**
 
@@ -366,7 +367,7 @@ Include the universal five-pin controller header, the ArduiTouch adapter, the JC
 
 - [ ] **Step 3: Write assembly instructions**
 
-Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` VCC connection to regulated 3V3, JP5-only I²C, and default `0x20` address jumpers left open, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
+Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23017 `5346` VCC connection to regulated 3V3, JP5-only I²C, and default `0x20` address jumpers left open, DS3231 battery, fuse/diode polarity, relay JD-VCC configuration, and mounting U1 in its DIP-14 socket. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
 
 - [ ] **Step 4: Write test procedures**
 

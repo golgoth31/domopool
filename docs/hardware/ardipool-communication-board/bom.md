@@ -20,6 +20,7 @@
 | Condensateur C3 | 1 | 100 nF, 50 V, X7R, céramique disque, pas 5,00 mm | Composant passif standard | Découplage de U1 (VIN_5V/GND) ; vérifier l’empreinte avant la Task 7. |
 | Résistances | 1 × 2,7 kΩ, 2 × 4,7 kΩ, 8 × 10 kΩ | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ (R1), deux 4,7 kΩ (R2, R3) et huit 10 kΩ (R4 à R11). |
 | Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
+| Support U1 | 1 | Support DIP-14 pour le buffer 74HC125 | Composant standard | Permet de monter U1 sans souder le circuit intégré directement sur la carte fille. |
 
 ## Compatibilité du module RTC
 
