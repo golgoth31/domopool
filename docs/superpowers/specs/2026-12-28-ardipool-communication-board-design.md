@@ -86,7 +86,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 | Relais | breakout MCP23008, adresse `0x20` | Quatre sorties GP0 à GP3 pour les relais ; GP4 à GP7 disponibles |
 | Adaptation logique | breakout TXS0108E | Conversion 3,3 V vers 5 V pour les entrées du module relais |
 | Pression/analogique | module ADS1115 Qoroos 10 broches | Quatre entrées analogiques, adresse par défaut `0x48` |
-| Horloge | module DS3231 ZS-042 avec CR2032 | RTC I²C, adresse `0x68` |
+| Horloge | module DS3231 ZS-042 avec CR2032 ou breakout Adafruit 3013 avec CR1220 | RTC I²C, adresse `0x68` |
 | Température | sondes DS18B20 existantes | Bus OneWire commun |
 | Alimentation logique | module régulateur AMS1117-3.3 prêt à l’emploi | Alimenter les modules depuis le 5 V disponible |
 | Relais existants | module 4 relais AZ-Delivery | Contacts NO/NC/COM et entrées IN1 à IN4 inchangés |
@@ -142,6 +142,8 @@ Adresses attendues :
 | DS3231 | `0x68` |
 
 L’ADS1115 Qoroos est laissé dans sa configuration par défaut pour conserver `0x48`. Le module DS3231 peut également contenir une EEPROM AT24C32 ; elle n’est pas utilisée par le firmware actuel.
+
+La référence de commande préférée pour le RTC est le breakout Adafruit 3013, qui utilise une pile CR1220. Si un module ZS-042 générique est utilisé, vérifier son circuit de charge avant d’installer une pile CR2032 non rechargeable ; utiliser une LIR2032 uniquement si le module est prévu pour la recharge.
 
 Le bus fonctionne en 3,3 V, sans translation de niveau sur SDA/SCL. Des pull-ups I²C de 4,7 kΩ vers le 3,3 V régulé sont prévus sur la carte. Les pull-ups déjà présents sur les modules ADS1115/DS3231 sont conservés ; la résistance équivalente et la vitesse du bus seront vérifiées à 100 kHz.
 
