@@ -87,7 +87,7 @@ toutes les lignes de `docs/hardware/ardipool-communication-board/bom.md` :
 | Résistances 4,7 kΩ | R2, R3 | 2 | 4,7 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
 | Résistances 10 kΩ | R4, R5, R6, R7, R8, R9, R10, R11 | 8 | 10 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
 | Connecteurs Dupont | J1 (câblage) | 1 jeu | Adafruit 1954, câbles Dupont femelle/mâle pas 2,54 mm | `N/A` (câblage) |
-| Support U1 | U1 | 1 | Support DIP-14, pas 2,54 mm, largeur 7,62 mm | `N/A` (support monté sur U1, hors nomenclature schéma) |
+| Support U1 | U1 | 1 | Support DIP-14, pas 2,54 mm, largeur 7,62 mm | `Package_DIP:DIP-14_W7.62mm` (support soudé sur le PCB à l'emplacement U1, hors nomenclature schéma) |
 
 Articles supplémentaires de la nomenclature de commande, nécessaires à l'assemblage mais
 absents du schéma :
@@ -111,8 +111,9 @@ Notes de rapprochement :
   et 2).
 - J8–J10 sont trois borniers Adafruit 2136 distincts (un par sonde) ; J11 est un bornier
   Adafruit 2139 ; J12 est un bornier Adafruit 2135.
-- U1 (SN74HC125N) est monté dans un support DIP-14 ; le support est une ligne
-  `Order-only` de la nomenclature de commande. U1 ne doit jamais être soudé directement.
+- Le support DIP-14 est soudé sur le PCB à l'emplacement U1, puis U1 (SN74HC125N) est
+  inséré dans ce support ; le support est une ligne `Order-only` de la nomenclature de
+  commande. U1 ne doit jamais être soudé directement sur la carte.
 - Les quantités de résistances et condensateurs de `bom.md` sont respectées : 1 × 2,7 kΩ
   (R1), 2 × 4,7 kΩ (R2–R3), 8 × 10 kΩ (R4–R11), 2 × 100 nF (C1, C3), 1 × 10 µF (C2).
 - La pile CR1220, le support DIP-14, le jeu Dupont Adafruit 1954, les barrettes de modules
@@ -147,8 +148,8 @@ présumé fermé. Les fichiers exportés ici ne sont pas libérés pour producti
      comparer au diamètre recommandé par Littelfuse (environ 1,17 mm) et à l'ajustement
      réel des clips ; ajuster l'empreinte et régénérer les Gerbers si nécessaire.
    - **Support DIP-14 U1** et condensateur C3 : empreinte, orientation et perçage à vérifier
-     contre les pièces achetées ; U1 (SN74HC125N) est monté dans un support DIP-14, jamais
-     soudé directement.
+     contre les pièces achetées ; le support DIP-14 est soudé sur le PCB à l'emplacement U1,
+     puis U1 (SN74HC125N) est inséré dans ce support, jamais soudé directement sur la carte.
    - **Bornier relais J12 — géométrie mécanique d'entrée des câbles et keep-out** :
      vérifier que les zones d'exclusion (bandes entrée de câble, haut et bas) et le corridor
      de pads correspondent au bornier Adafruit 2135 physique et au passage des câbles ;
