@@ -85,7 +85,7 @@ Les fonctions sont réalisées avec des modules prêts à l’emploi ou des conn
 |---|---|---|
 | Relais | breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, adresse `0x20` | Quatre sorties GPA0 à GPA3 pour les relais ; GPA4 à GPA7 et GPB0 à GPB7 disponibles |
 | Adaptation logique | breakout TXS0108E | Conversion 3,3 V vers 5 V pour les entrées du module relais |
-| Pilotage relais | buffer 74AHCT125 DIP-14 | Buffer non inverseur pour les entrées actives LOW des relais |
+| Pilotage relais | buffer 74HC125 DIP-14 | Buffer non inverseur pour les entrées actives LOW des relais |
 | Pression/analogique | module ADS1115 Qoroos 10 broches | Quatre entrées analogiques, adresse par défaut `0x48` |
 | Horloge | breakout Adafruit DS3231 Precision RTC `3013` avec CR1220 | RTC I²C, adresse `0x68` ; seule cette version est supportée par cette revision de PCB |
 | Température | sondes DS18B20 existantes | Bus OneWire commun |
@@ -181,14 +181,14 @@ Chemin électrique :
 MCP23017 GPA0..GPA3
     -> TXS0108E A1..A4 (3,3 V)
     -> TXS0108E B1..B4 (VIN_5V)
-    -> 74AHCT125 A1..A4 (entrées avec pull-ups 10 kΩ vers VIN_5V)
-    -> 74AHCT125 Y1..Y4
+    -> 74HC125 A1..A4 (entrées avec pull-ups 10 kΩ vers VIN_5V)
+    -> 74HC125 Y1..Y4
     -> module relais IN1..IN4
 ```
 
 Le TXS0108E est alimenté avec VCCA = 3,3 V, VCCB = VIN_5V et OE relié à VCCA. Les canaux inutilisés A5 à A8 et B5 à B8 sont reliés à GND.
 
-Le 74AHCT125 est alimenté en VIN_5V. Ses quatre entrées OE sont reliées à un nœud `BUF_EN`, avec R12 = 10 kΩ vers GND et C4 = 100 nF vers VIN_5V, pour une temporisation de power-on qui maintient les sorties en haute impédance au reset. Les entrées A1 à A4 ont chacune un pull-up de 10 kΩ vers VIN_5V (R8 à R11). Les sorties Y1 à Y4 ont chacune un pull-up de 10 kΩ vers VIN_5V (R4 à R7), afin que les relais restent à l’état off pendant le reset ou l’initialisation de l’expandeur. Un condensateur C3 = 100 nF est placé entre VIN_5V et GND près du buffer.
+Le 74HC125 est alimenté en VIN_5V (plage 2–6 V). Ses quatre entrées OE sont reliées directement à GND pour le laisser toujours actif. Les entrées A1 à A4 ont chacune un pull-up de 10 kΩ vers VIN_5V (R8 à R11), et les sorties Y1 à Y4 ont chacune un pull-up de 10 kΩ vers VIN_5V (R4 à R7), afin que les relais restent à l’état off pendant le reset ou l’initialisation de l’expandeur. Un condensateur C3 = 100 nF est placé entre VIN_5V et GND près du buffer.
 
 Le connecteur vers le module relais existant reproduit ses six connexions DC :
 
@@ -226,7 +226,7 @@ L’acquisition analogique pH/CH n’est pas implémentée dans le firmware actu
 - Une entrée 5 V est obligatoire sur l’adaptateur contrôleur.
 - Un module régulateur LDO TPS76933EVM-127 fournit le rail logique 3,3 V de la carte fille (100 mA), avec condensateurs d’entrée et de sortie inclus. Le rail d’alimentation des relais reste connecté directement à VIN_5V.
 - Une protection contre l’inversion de polarité et un fusible sont prévus sur VIN_5V.
-- Le buffer 74AHCT125 utilise VIN_5V avec un découplage C3 = 100 nF vers GND. Son réseau `BUF_EN` utilise R12 = 10 kΩ vers GND et C4 = 100 nF vers VIN_5V pour temporiser l’enable au power-on.
+- Le buffer 74HC125 utilise VIN_5V (plage 2–6 V) avec un découplage C3 = 100 nF vers GND. Ses entrées OE sont reliées directement à GND ; les pull-ups sur les entrées et les sorties maintiennent les relais à l’état off au reset.
 - Les masses des modules et du module relais côté logique sont communes.
 - Le module relais reste isolé par ses optocoupleurs lorsque son jumper d’alimentation externe est configuré comme prévu.
 - Les tensions secteur connectées aux contacts des relais ne sont pas routées sur la carte fille. Leur installation doit respecter les règles de sécurité électrique applicables.
@@ -270,6 +270,6 @@ Avant fabrication du PCB, les dimensions et les pinouts des modules physiques ch
 - Lecture des sondes DS18B20 sur le bus OneWire avec les deux profils de pins.
 - Lecture de la pression via ADS1115 canal A3.
 - Lecture de l’horloge DS3231.
-- Commande des quatre relais via le MCP23017, le TXS0108E et le buffer 74AHCT125, sans modification du module relais.
-- Mesure du niveau bas et du courant d’entrée des relais avec le buffer 74AHCT125 connecté, et vérification qu’aucun relais ne commute au power-on, au power-down ou au reset du contrôleur.
+- Commande des quatre relais via le MCP23017, le TXS0108E et le buffer 74HC125, sans modification du module relais.
+- Mesure du niveau bas et du courant d’entrée des relais avec le buffer 74HC125 connecté, et vérification qu’aucun relais ne commute au power-on, au power-down ou au reset du contrôleur.
 - Tests séparés sur ArduiTouch et JC2432W328C, avec vérification physique des connecteurs avant chaque première mise sous tension.
