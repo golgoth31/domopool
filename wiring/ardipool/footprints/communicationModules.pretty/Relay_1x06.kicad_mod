@@ -1,0 +1,135 @@
+(footprint "Relay_1x06"
+	(version 20260206)
+	(generator "communicationModules-generator")
+	(generator_version "1.0")
+	(layer "F.Cu")
+	(descr "Relay terminal: 1 GND, 2 IN1, 3 IN2, 4 IN3, 5 IN4, 6 VCC; no mains contacts; Adafruit 2135; 9 mm outline depth and 0.5 mm courtyard; verify physical revision, orientation and drill before Task 7; header/body outline 15.62 x 9 mm; F.CrtYd extends 0.5 mm beyond outline; module-body keep-out and physical verification remain required before Task 7")
+	(tags "through-hole connector module header 2.54mm courtyard")
+	(property "Reference" "REF**"
+		(at 6.35 -5.5 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Relay_1x06"
+		(at 6.35 5.5 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" "https://www.adafruit.com/product/2135"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Relay terminal: 1 GND, 2 IN1, 3 IN2, 4 IN3, 5 IN4, 6 VCC; no mains contacts; Adafruit 2135; 9 mm outline depth and 0.5 mm courtyard; verify physical revision, orientation and drill before Task 7; header/body outline 15.62 x 9 mm; F.CrtYd extends 0.5 mm beyond outline; module-body keep-out and physical verification remain required before Task 7"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr through_hole)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -1.46 -4.5)
+		(end 14.16 4.5)
+		(stroke
+			(width 0.15)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.SilkS")
+	)
+	(fp_rect
+		(start -1.46 -4.5)
+		(end 14.16 4.5)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+	)
+	(fp_rect
+		(start -1.96 -5)
+		(end 14.66 5)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 6.35 0 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" thru_hole rect
+		(at 0 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "2" thru_hole circle
+		(at 2.54 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "3" thru_hole circle
+		(at 5.08 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "4" thru_hole circle
+		(at 7.62 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "5" thru_hole circle
+		(at 10.16 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(pad "6" thru_hole circle
+		(at 12.7 0)
+		(size 2.2 2.2)
+		(drill 1)
+		(layers "*.Cu" "*.Mask")
+		(remove_unused_layers no)
+	)
+	(embedded_fonts no)
+)

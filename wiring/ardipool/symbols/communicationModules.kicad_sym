@@ -242,7 +242,7 @@
 				)
 			)
 		)
-		(property "Description" "DS18B20 probe terminal: 1 GND, 2 DQ, 3 VDD; 2.54 mm pitch; reuse for three probes"
+		(property "Description" "DS18B20 probe terminal: 1 GND, 2 DQ, 3 VDD; Adafruit 2136; 8 mm outline depth and 0.5 mm courtyard; verify physical revision, orientation and drill before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -395,7 +395,7 @@
 				)
 			)
 		)
-		(property "Description" "Analog input terminal: 1 A0, 2 A1, 3 A2, 4 A3, 5 GND; 2.54 mm pitch"
+		(property "Description" "Analog terminal: 1 A0, 2 A1, 3 A2, 4 A3, 5 GND; Adafruit 2139; 8.5 mm outline depth, 1.0 mm drill and 0.5 mm courtyard; verify physical revision before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -584,7 +584,7 @@
 				)
 			)
 		)
-		(property "Description" "Four-relay module terminal: 1 GND, 2 IN1, 3 IN2, 4 IN3, 5 IN4, 6 VCC; no mains contacts"
+		(property "Description" "Relay terminal: 1 GND, 2 IN1, 3 IN2, 4 IN3, 5 IN4, 6 VCC; no mains contacts; Adafruit 2135; 9 mm outline depth and 0.5 mm courtyard; verify physical revision, orientation and drill before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -791,7 +791,7 @@
 				)
 			)
 		)
-		(property "Description" "AMS1117-3.3 module header, logical order VIN/GND/OUT; verify physical module orientation before assembly"
+		(property "Description" "AMS1117-3.3 module header, logical order VIN/GND/OUT; physical pin order, module body and drill are UNVERIFIED; verify before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -944,7 +944,7 @@
 				)
 			)
 		)
-		(property "Description" "Qoroos ADS1115 10-pin module header; ADDR default 0x48; verify physical pin order before assembly"
+		(property "Description" "Qoroos ADS1115 10-pin module header; ADDR default 0x48; physical pin order, module body and drill are UNVERIFIED; verify before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1223,7 +1223,7 @@
 				)
 			)
 		)
-		(property "Description" "Adafruit 3013 DS3231 8-pin header: Vin/VCC, GND, SCL, SDA, BAT, 32K, SQW, RST; CR1220 holder on module"
+		(property "Description" "Adafruit 3013 DS3231 header: Vin/VCC, GND, SCL, SDA, BAT, 32K, SQW, RST; manufacturer design uses 1.0 mm drills and 1.778 mm pads; module body 23 x 17.6 mm; verify physical revision and battery keep-out before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1466,7 +1466,7 @@
 				)
 			)
 		)
-		(property "Description" "BitWizard IO-Expander GPIO header; GP4-GP7 remain available; verify physical pin order before assembly"
+		(property "Description" "BitWizard IO-Expander GPIO header; GP4-GP7 available; 10-pin order is UNVERIFIED; manufacturer board is 50 x 25 mm with 3 mm mounting holes on 44 x 19 mm pitch; verify pin order, body, row spacing and drill on physical board before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1734,7 +1734,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "http://www.bitwizard.nl/shop/IO-Expander"
+		(property "Datasheet" "https://bitwizard.nl/wiki/index.php/I2C_connector_pinout"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1745,7 +1745,7 @@
 				)
 			)
 		)
-		(property "Description" "BitWizard IO-Expander I2C header; address jumpers on module set to 0x20; verify physical pin order"
+		(property "Description" "BitWizard manufacturer I2C order: 1 GND, 2 SDA, 3 SCK, 4 VCC; manufacturer labels VCC as 5 V. Do NOT assume 3.3 V compatibility; verify the physical board supply requirement before connecting to 3V3. Verify body, row spacing and drill before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1793,7 +1793,7 @@
 			(pin passive line
 				(at -5.08 3.81 0)
 				(length 5.08)
-				(name "VCC"
+				(name "GND"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1811,7 +1811,7 @@
 			(pin passive line
 				(at -5.08 1.27 0)
 				(length 5.08)
-				(name "SCL"
+				(name "SDA"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1829,7 +1829,7 @@
 			(pin passive line
 				(at -5.08 -1.27 0)
 				(length 5.08)
-				(name "SDA"
+				(name "SCK"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1847,7 +1847,7 @@
 			(pin passive line
 				(at -5.08 -3.81 0)
 				(length 5.08)
-				(name "GND"
+				(name "VCC"
 					(effects
 						(font
 							(size 1.0 1.0)
@@ -1916,7 +1916,7 @@
 				)
 			)
 		)
-		(property "Description" "SparkFun BOB-19626 Port A 11-pin header: OE, A8-A1, VCCA, GND; tie OE to VCCA"
+		(property "Description" "SparkFun BOB-19626 Port A: OE, A8-A1, VCCA, GND; tie OE to VCCA; manufacturer board 27.94 x 12.70 mm, rows 10.16 mm apart, Port B pin 1 offset 2.54 mm, 1.016 mm drills and 1.8796 mm pads; verify physical revision and module keep-out before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2213,7 +2213,7 @@
 				)
 			)
 		)
-		(property "Description" "SparkFun BOB-19626 Port B 10-pin header: B8-B1, VCCB, GND"
+		(property "Description" "SparkFun BOB-19626 Port B: B8-B1, VCCB, GND; manufacturer board 27.94 x 12.70 mm, rows 10.16 mm apart, Port B pin 1 offset 2.54 mm from Port A pin 1, 1.016 mm drills and 1.8796 mm pads; verify physical revision and module keep-out before Task 7"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)

@@ -81,31 +81,37 @@ git commit -m "docs: add ardipool communication board bill of materials"
 **Files:**
 - Create: `wiring/ardipool/extensionBoard.kicad_pro`
 - Create: `wiring/ardipool/symbols/communicationModules.kicad_sym`
-- Create: `wiring/ardipool/footprints/communicationModules.kicad_mod`
+- Create: `wiring/ardipool/footprints/communicationModules.pretty/` with one modern `.kicad_mod` file per footprint
 - Modify: `wiring/ardipool/sym-lib-table`
 - Modify: `wiring/ardipool/fp-lib-table`
+- Modify: `docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md`
 
 **Interfaces:**
 - Consumes: the module references and pinouts from Task 1.
 - Produces: a project that KiCad can open and validate without legacy `ardipool.net` dependencies.
 
-- [ ] **Step 1: Create the project file**
+- [x] **Step 1: Create the project file**
 
-Copy the structure of `ardipool.kicad_pro` to `extensionBoard.kicad_pro`, change the project name to `extensionBoard`, and remove board-specific net classes that are not used by the daughter board.
+Copy the structure of `ardipool.kicad_pro` to `extensionBoard.kicad_pro`, change the project name to `extensionBoard`, and remove board-specific net classes that are not used by the daughter board. Set `missing_courtyard` to `error` so Task 7 checks keep-out geometry.
 
-- [ ] **Step 2: Add the local symbol and footprint libraries**
+- [x] **Step 2: Add the local symbol and footprint libraries**
 
-Create the two library files and register them in `sym-lib-table` and `fp-lib-table` using `${KIPRJMOD}` paths. Define connector symbols for the universal controller header, three-pin probe headers, five-pin analog header, six-pin relay header, and module breakout headers.
+Create the symbol library and the modern `communicationModules.pretty/` footprint directory, with one `.kicad_mod` file per footprint, and register them in `sym-lib-table` and `fp-lib-table` using `${KIPRJMOD}` paths and KiCad library types. Do not use a legacy single-file footprint library. Define connector symbols for the universal controller header, three-pin probe headers, five-pin analog header, six-pin relay header, and module breakout headers, with courtyard geometry in every footprint.
 
-- [ ] **Step 3: Validate library loading**
+Review requirements:
+- BitWizard I²C pin order is 1 GND, 2 SDA, 3 SCK, 4 VCC. The manufacturer labels VCC as 5 V; document and perform a physical 3.3 V/5 V compatibility check rather than assuming the design's 3.3 V supply is compatible. The 10-pin GPIO order remains unverified until checked on the physical board.
+- Use Adafruit outline depths of 8 mm (3-pin), 8.5 mm (5-pin), and 9 mm (6-pin), with suitable courtyards. Verify terminal orientation and drills against the physical revision.
+- Before Task 7, verify module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and physical parts; add any required module-body keep-outs beyond the header courtyards.
+
+- [x] **Step 3: Validate library loading**
 
 Run: `kicad-cli sch erc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-project-erc.json wiring/ardipool/extensionBoard.kicad_sch`
 Expected: KiCad loads the project and libraries; any remaining ERC findings are reviewed in Task 6.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
-git add wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints wiring/ardipool/sym-lib-table wiring/ardipool/fp-lib-table
+git add docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints/communicationModules.pretty wiring/ardipool/sym-lib-table wiring/ardipool/fp-lib-table
 git commit -m "chore(wiring): prepare communication board KiCad project"
 ```
 
@@ -117,6 +123,8 @@ git commit -m "chore(wiring): prepare communication board KiCad project"
 **Interfaces:**
 - Produces: `VIN_5V`, regulated `3V3`, `GND`, `SDA`, `SCL`, and `DQ` nets used by all later tasks.
 
+**Task 2 follow-up:** The existing schematic contains legacy `(project "ardipool")` instance records. Task 3 must update these records to `extensionBoard` while editing the schematic; Task 2 must not edit the schematic.
+
 - [ ] **Step 1: Draw the universal controller connector**
 
 Create a five-pin connector with pin 1 GND, pin 2 VIN_5V, pin 3 SDA, pin 4 SCL, and pin 5 DQ. Add labels exactly matching the spec.
@@ -127,7 +135,7 @@ Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in 
 
 - [ ] **Step 3: Add power distribution**
 
-Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 to the MCP23008, ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
+Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 to the MCP23008 only after the physical BitWizard 3.3 V/5 V compatibility check passes; otherwise stop and resolve the supply architecture before proceeding. Connect regulated 3V3 to the ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
 
 - [ ] **Step 4: Validate the power netlist**
 
@@ -152,7 +160,7 @@ git commit -m "feat(wiring): add communication board power and controller interf
 
 - [ ] **Step 1: Connect the MCP23008 breakout**
 
-Connect its I²C pins to SDA/SCL and its supply to 3V3/GND. Configure its address inputs for `0x20`. Route GP0 to TXS0108E A1, GP1 to A2, GP2 to A3, and GP3 to A4. Leave GP4 to GP7 available on a labeled header.
+After the physical BitWizard 3.3 V/5 V compatibility check passes, connect its I²C pins to SDA/SCL using the manufacturer order 1 GND, 2 SDA, 3 SCK, 4 VCC, and its supply to 3V3/GND. If compatibility is not confirmed, stop and resolve the supply architecture. Configure its address inputs for `0x20`. Verify the 10-pin GPIO order on the physical board before routing GP0 to TXS0108E A1, GP1 to A2, GP2 to A3, and GP3 to A4. Leave GP4 to GP7 available on a labeled header.
 
 - [ ] **Step 2: Connect the ADS1115 Qoroos module**
 
@@ -248,6 +256,8 @@ git commit -m "fix(wiring): validate communication board schematic"
 **Interfaces:**
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
+
+**Task 2 review prerequisite:** Before placement, verify physical module body sizes, header row spacing, pin order, and drill sizes against manufacturer drawings and the actual parts. Add module-body keep-outs beyond the header courtyards where required. In particular, the BitWizard 10-pin GPIO order and the manufacturer-5 V versus design-3.3 V supply compatibility remain physical checks; do not guess them. The SparkFun design files specify 10.16 mm TXS0108E row spacing, a 2.54 mm Port-B pin-1 offset, 1.016 mm drills, and a 27.94 × 12.70 mm module body.
 
 - [ ] **Step 1: Import the schematic and place modules**
 
