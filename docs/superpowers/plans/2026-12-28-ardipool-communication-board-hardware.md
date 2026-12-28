@@ -277,7 +277,7 @@ git commit -m "fix(wiring): validate communication board schematic"
 - Consumes: the validated schematic and module footprints from Tasks 2 to 6.
 - Produces: a routable two-layer board with module keep-outs and labeled connectors.
 
-**Task 5 review prerequisite:** check the U1 DIP-14 and C3 footprints against the purchased parts; place C3 next to U1. After assembly, measure VIN_5V at U1 (pin 14) under relay load and the low level on BUF_A1 to BUF_A4 (U1 requirement: ≤ 0.8 V), and confirm that no relay switches at power-on, power-down or controller reset.
+**Task 5 review prerequisite:** check the U1 DIP-14 socket and C3 footprints against the purchased parts; place C3 next to U1 and mount U1 in its DIP-14 socket. After assembly, measure VIN_5V at U1 (pin 14) under relay load and the low level on BUF_A1 to BUF_A4 (U1 requirement: ≤ 0.8 V), and confirm that no relay switches at power-on, power-down or controller reset.
 
 **Task 3 review prerequisite:** check the F1 clips (Littelfuse 111501), D1, C1, C2 and TPS76933EVM-127 footprints against the purchased parts.
 
@@ -285,7 +285,7 @@ git commit -m "fix(wiring): validate communication board schematic"
 
 - [ ] **Step 1: Import the schematic and place modules**
 
-Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23017, TXS0108E, 74HC125, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
+Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23017, TXS0108E, 74HC125 in its DIP-14 socket, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
 
 - [ ] **Step 2: Add board outline and mounting holes**
 
