@@ -1,0 +1,378 @@
+# Carte fille de communication ArduiPool — Plan d’implémentation hardware
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Produire le schéma KiCad complet, le PCB 2 couches et la documentation de la carte fille de communication, avec une nomenclature de pièces commandables.
+
+**Architecture:** Une carte fille unique utilise des modules prêts à l’emploi et un expandeur MCP23008 pour les quatre relais. Deux adaptateurs de câbles permettent d’utiliser l’ArduiTouch ou le JC2432W328C sans modifier le module 4 relais.
+
+**Tech Stack:** KiCad 10.0.9, modules ADS1115/DS3231/MCP23008/TXS0108E, connecteurs 2,54 mm, documentation Markdown.
+
+**Spec:** `docs/superpowers/specs/2026-12-28-ardipool-communication-board-design.md`
+
+## Global Constraints
+
+- Une seule carte fille de communication est produite ; le module 4 relais existant reste inchangé.
+- Les relais sont commandés par MCP23008 à l’adresse I²C `0x20`.
+- ADS1115 reste à l’adresse `0x48` et la pression utilise A3.
+- DS3231 utilise l’adresse `0x68`.
+- ArduiTouch utilise OneWire GPIO25, SDA GPIO26 et SCL GPIO27.
+- JC2432W328C utilise OneWire GPIO16, SDA GPIO21 et SCL GPIO22, après vérification de la révision physique.
+- Les relais restent à l’état HIGH/off au reset et sont activés avec LOW.
+- Les sondes DS18B20 utilisent le pinout GND/DQ/VDD et un pull-up unique de 2,7 kΩ vers 3,3 V.
+- Les modules sont montés via des connecteurs ou borniers ; aucun circuit intégré n’est soudé directement sur la carte fille.
+- Les contacts NO/NC/COM des relais ne sont pas routés sur la carte fille.
+
+## Review Focus
+
+- **Relais activé au reset :** les sorties GP0 à GP3 et les pull-ups 5 V doivent maintenir tous les relais off ; tester avec le firmware et à l’oscilloscope/multimètre.
+- **Conflit d’adresses I²C :** le scan doit trouver `0x20`, `0x48` et `0x68` sans autre périphérique inattendu sur le bus de la carte fille.
+- **Révision JC2432W328C incompatible :** CON2 doit exposer IO21/IO22 et CON1 doit exposer IO16 avant toute connexion ; documenter le résultat de la vérification physique.
+- **Sonde câblée à l’envers :** chaque connecteur 3 points doit être testé avec GND/DQ/VDD avant d’alimenter les sondes.
+- **Alimentation inversée ou backfeed :** VIN_5V doit être protégé par fusible et diode, et les deux adaptateurs ne doivent pas être connectés simultanément.
+
+---
+
+## Task 1: Références de commande et nomenclature
+
+**Files:**
+- Create: `docs/hardware/ardipool-communication-board/bom.md`
+- Modify: `docs/superpowers/plans/2026-12-28-ardipool-communication-board-hardware.md`
+
+**Interfaces:**
+- Produces: the ordered bill of materials used by the schematic and PCB tasks.
+
+- [ ] **Step 1: Create the BOM with the following references**
+
+| Bloc | Quantité | Référence recommandée | Lien | Note d’assemblage |
+|---|---:|---|---|---|
+| ADS1115 | 1 | Qoroos ADS1115 4 canaux, ASIN `B0DP43DDZG` | https://www.amazon.com/dp/B0DP43DDZG | Module 10 broches ; laisser ADDR pour `0x48`. |
+| Expandeur relais | 1 | BitWizard IO-Expander, version I²C MCP23008 | http://www.bitwizard.nl/shop/IO-Expander | Module avec connecteurs ; régler les cavaliers d’adresse pour `0x20` et vérifier le pinout avant soudure. |
+| Translation de niveau | 1 | SparkFun BOB-19626 TXS0108E | https://www.sparkfun.com/products/19626 | Breakout avec deux rangées de broches 0,1 pouce. |
+| RTC | 1 | Adafruit DS3231 Precision RTC Breakout `3013` | https://www.adafruit.com/product/3013 | Module DS3231 prêt à l’emploi ; pile CR1220 requise pour la sauvegarde. Variante équivalente au ZS-042 générique. |
+| Régulateur 3,3 V | 1 | Module AMS1117-3.3 3 broches, par exemple ASIN `B08CDMZMDN` | https://www.amazon.com/dp/B08CDMZMDN | Utiliser un seul module du lot ; vérifier VIN/GND/OUT. |
+| Connecteur sondes | 3 | Bornier à vis 3 broches pas 2,54 mm, Adafruit `2136` | https://www.adafruit.com/product/2136 | Un bornier par sonde ; pinout GND/DQ/VDD. |
+| Connecteur relais | 1 | Bornier à vis 6 broches pas 2,54 mm, Adafruit `2135` | https://www.adafruit.com/product/2135 | GND, IN1, IN2, IN3, IN4, VCC. |
+| Connecteur analogique | 1 | Bornier à vis 5 broches pas 2,54 mm, Adafruit `2139` | https://www.adafruit.com/product/2139 | A0, A1, A2, A3, GND. |
+| Pile RTC | 1 | CR1220 3 V | https://www.adafruit.com/product/380 | Nécessaire avec le breakout Adafruit 3013. |
+| Fusible | 1 | Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm | https://www.littelfuse.com/products/fuses-overcurrent-protection/fuses/cartridge-fuses/5x20mm-fuses-cartridge-fuses/217/0217001 | Protection de VIN_5V ; prévoir le support de fusible associé. |
+| Diode anti-inversion | 1 | onsemi `1N5817G`, Schottky 1 A traversant DO-41 | https://www.onsemi.com/products/discrete-power-modules/schottky-diodes-schottky-rectifiers/1n5817 | Montée en série sur VIN_5V. |
+| Résistances | 1 de chaque valeur | Résistances axiales 1/4 W, 5 % : 2,7 kΩ, 4,7 kΩ, 10 kΩ | Composants passifs standard | Un 2,7 kΩ, deux 4,7 kΩ et quatre 10 kΩ. |
+| Connecteurs Dupont | 1 jeu | Adafruit `1954`, câbles femelle/mâle pas 2,54 mm | https://www.adafruit.com/product/1954 | Pour l’interface universelle et les adaptateurs de câbles électriques. |
+
+- [ ] **Step 2: Record the module substitution rule**
+
+Add a note stating that Adafruit 3013 is the preferred ready-made DS3231 module. If a generic ZS-042 is used instead, verify its battery charging circuit before installing a non-rechargeable CR2032 cell; use an LIR2032 only when the module is designed for charging.
+
+- [ ] **Step 3: Validate the BOM against the spec**
+
+Run: `grep -E "MCP23008|ADS1115|DS3231|TXS0108E|0x20|0x48|0x68" docs/hardware/ardipool-communication-board/bom.md`
+Expected: all required modules and addresses are present, with no bare IC listed as a ready-made module.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add docs/hardware/ardipool-communication-board/bom.md
+git commit -m "docs: add ardipool communication board bill of materials"
+```
+
+## Task 2: Préparer le projet KiCad et les bibliothèques de modules
+
+**Files:**
+- Create: `wiring/ardipool/extensionBoard.kicad_pro`
+- Create: `wiring/ardipool/symbols/communicationModules.kicad_sym`
+- Create: `wiring/ardipool/footprints/communicationModules.kicad_mod`
+- Modify: `wiring/ardipool/sym-lib-table`
+- Modify: `wiring/ardipool/fp-lib-table`
+
+**Interfaces:**
+- Consumes: the module references and pinouts from Task 1.
+- Produces: a project that KiCad can open and validate without legacy `ardipool.net` dependencies.
+
+- [ ] **Step 1: Create the project file**
+
+Copy the structure of `ardipool.kicad_pro` to `extensionBoard.kicad_pro`, change the project name to `extensionBoard`, and remove board-specific net classes that are not used by the daughter board.
+
+- [ ] **Step 2: Add the local symbol and footprint libraries**
+
+Create the two library files and register them in `sym-lib-table` and `fp-lib-table` using `${KIPRJMOD}` paths. Define connector symbols for the universal controller header, three-pin probe headers, five-pin analog header, six-pin relay header, and module breakout headers.
+
+- [ ] **Step 3: Validate library loading**
+
+Run: `kicad-cli sch erc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-project-erc.json wiring/ardipool/extensionBoard.kicad_sch`
+Expected: KiCad loads the project and libraries; any remaining ERC findings are reviewed in Task 6.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints wiring/ardipool/sym-lib-table wiring/ardipool/fp-lib-table
+git commit -m "chore(wiring): prepare communication board KiCad project"
+```
+
+## Task 3: Implémenter l’alimentation et l’interface contrôleur
+
+**Files:**
+- Modify: `wiring/ardipool/extensionBoard.kicad_sch`
+
+**Interfaces:**
+- Produces: `VIN_5V`, regulated `3V3`, `GND`, `SDA`, `SCL`, and `DQ` nets used by all later tasks.
+
+- [ ] **Step 1: Draw the universal controller connector**
+
+Create a five-pin connector with pin 1 GND, pin 2 VIN_5V, pin 3 SDA, pin 4 SCL, and pin 5 DQ. Add labels exactly matching the spec.
+
+- [ ] **Step 2: Add input protection and the regulator module connector**
+
+Place a Littelfuse 0217001.MXP 1 A fuse and an onsemi 1N5817G Schottky diode in series on VIN_5V. Connect the AMS1117-3.3 module connector as VIN, GND, OUT. Keep the capacitors fitted on the regulator module and add 100 nF and 10 µF capacitors on the regulated 3V3 rail.
+
+- [ ] **Step 3: Add power distribution**
+
+Connect VIN_5V to the TXS0108E VCCB input and relay VCC terminal. Connect regulated 3V3 to the MCP23008, ADS1115, DS3231, DS18B20 VDD, and TXS0108E VCCA. Connect all grounds to one GND net.
+
+- [ ] **Step 4: Validate the power netlist**
+
+Run: `kicad-cli sch export netlist --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-power.net wiring/ardipool/extensionBoard.kicad_sch`
+Expected: VIN_5V, 3V3, GND, SDA, SCL, and DQ are present and no controller power pin is left floating.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_sch
+git commit -m "feat(wiring): add communication board power and controller interface"
+```
+
+## Task 4: Implémenter les modules I²C et OneWire
+
+**Files:**
+- Modify: `wiring/ardipool/extensionBoard.kicad_sch`
+
+**Interfaces:**
+- Consumes: `3V3`, `GND`, `SDA`, `SCL`, and `DQ` from Task 3.
+- Produces: MCP23008, ADS1115, DS3231, analog, and probe connectors with verified addresses.
+
+- [ ] **Step 1: Connect the MCP23008 breakout**
+
+Connect its I²C pins to SDA/SCL and its supply to 3V3/GND. Configure its address inputs for `0x20`. Route GP0 to TXS0108E A1, GP1 to A2, GP2 to A3, and GP3 to A4. Leave GP4 to GP7 available on a labeled header.
+
+- [ ] **Step 2: Connect the ADS1115 Qoroos module**
+
+Use its ten-pin module connector. Connect VDD to 3V3, GND to GND, SCL to SCL, and SDA to SDA. Leave ADDR in its default configuration for `0x48`. Route A0 to A3 to the five-pin analog terminal, with GND as the fifth pin. Leave ALERT unconnected and mark it as an intentional no-connect.
+
+- [ ] **Step 3: Connect the DS3231 module**
+
+Connect VCC to 3V3, GND to GND, SDA to SDA, and SCL to SCL. Connect the CR1220 holder to the BAT pads of the Adafruit 3013 module. Leave unused 32 kHz and square-wave outputs unconnected and marked as intentional no-connects.
+
+- [ ] **Step 4: Connect the DS18B20 bus**
+
+Create three identical three-pin probe connectors with pin 1 GND, pin 2 DQ, and pin 3 VDD. Join all DQ pins to the DQ net, all VDD pins to 3V3, and all GND pins to GND. Place one 2,7 kΩ resistor from DQ to 3V3.
+
+- [ ] **Step 5: Add I²C pull-ups**
+
+Place one 4,7 kΩ resistor from SDA to 3V3 and one from SCL to 3V3. Keep the pull-ups already present on the ADS1115 and DS3231 modules and document the resulting bus at 100 kHz.
+
+- [ ] **Step 6: Validate addresses and connections**
+
+Run: `kicad-cli sch export netlist --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-i2c.net wiring/ardipool/extensionBoard.kicad_sch`
+Expected: MCP23008 is `0x20`, ADS1115 is `0x48`, DS3231 is `0x68`, and all three probe connectors share the same DQ net.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_sch
+git commit -m "feat(wiring): connect communication board sensors and I2C expander"
+```
+
+## Task 5: Implémenter la chaîne de relais
+
+**Files:**
+- Modify: `wiring/ardipool/extensionBoard.kicad_sch`
+
+**Interfaces:**
+- Consumes: MCP23008 GP0 to GP3 and power nets from Tasks 3 and 4.
+- Produces: TXS0108E B1 to B4 connected to the six-pin relay connector.
+
+- [ ] **Step 1: Connect the TXS0108E breakout**
+
+Connect VCCA to 3V3, VCCB to VIN_5V, GND to GND, and OE to VCCA. Connect A1 to A4 to MCP23008 GP0 to GP3. Connect B1 to B4 to relay IN1 to IN4. Tie unused A5 to A8 and B5 to B8 to GND.
+
+- [ ] **Step 2: Add relay-off pull-ups**
+
+Place four 10 kΩ resistors from B1 to B4 to VIN_5V so the relay inputs remain inactive during reset.
+
+- [ ] **Step 3: Create the relay connector**
+
+Create a six-pin terminal with pin 1 GND, pin 2 IN1, pin 3 IN2, pin 4 IN3, pin 5 IN4, and pin 6 VCC. Do not create pads for NO, NC, or COM contacts.
+
+- [ ] **Step 4: Validate the relay netlist**
+
+Run: `kicad-cli sch export netlist --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-relay.net wiring/ardipool/extensionBoard.kicad_sch`
+Expected: each MCP23008 output reaches exactly one TXS0108E A input and one relay input, with no direct connection to mains contacts.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_sch
+git commit -m "feat(wiring): add communication board relay interface"
+```
+
+## Task 6: Valider le schéma complet
+
+**Files:**
+- Modify: `wiring/ardipool/extensionBoard.kicad_sch` if ERC findings require corrections
+
+**Interfaces:**
+- Consumes: the complete schematic from Tasks 3 to 5.
+- Produces: an ERC report with no unreviewed blocking errors.
+
+- [ ] **Step 1: Run ERC**
+
+Run: `kicad-cli sch erc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-final-erc.json wiring/ardipool/extensionBoard.kicad_sch`
+Expected: no `error` severity findings. Intentional no-connects and power-input warnings are documented individually rather than hidden.
+
+- [ ] **Step 2: Review the netlist against the spec**
+
+Compare the exported netlist with the required addresses, GPIO profiles, relay mapping, and connector pinouts. Correct any mismatches before committing.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_sch
+git commit -m "fix(wiring): validate communication board schematic"
+```
+
+## Task 7: Router le PCB 2 couches
+
+**Files:**
+- Create: `wiring/ardipool/extensionBoard.kicad_pcb`
+
+**Interfaces:**
+- Consumes: the validated schematic and module footprints from Tasks 2 to 6.
+- Produces: a routable two-layer board with module keep-outs and labeled connectors.
+
+- [ ] **Step 1: Import the schematic and place modules**
+
+Open `extensionBoard.kicad_sch` in Eeschema and use **Tools > Update PCB from Schematic** to create `extensionBoard.kicad_pcb` in Pcbnew. Place the regulator, MCP23008, TXS0108E, ADS1115, DS3231, controller header, probe headers, analog header, and relay header according to signal flow and mechanical clearance.
+
+- [ ] **Step 2: Add board outline and mounting holes**
+
+Define a rectangular board outline with four M3 mounting holes and keep-outs around the DS3231 battery holder and relay terminal.
+
+- [ ] **Step 3: Route power and ground**
+
+Use a ground zone on the bottom layer and wider tracks for VIN_5V and 3V3. Keep the regulator and its capacitors close to the modules they supply.
+
+- [ ] **Step 4: Route signals**
+
+Route SDA/SCL as a short paired bus, DQ away from relay switching lines, and the four MCP23008-to-TXS0108E connections without crossing. Use through-hole pads for all module headers and terminal blocks.
+
+- [ ] **Step 5: Run DRC**
+
+Run: `kicad-cli pcb drc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-drc.json wiring/ardipool/extensionBoard.kicad_pcb`
+Expected: no `error` severity findings. Resolve unconnected items, courtyard overlaps, and track clearance errors before export.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_pcb
+git commit -m "feat(wiring): route communication board PCB"
+```
+
+## Task 8: Produire les fichiers de fabrication
+
+**Files:**
+- Create: `wiring/ardipool/fabrication/extensionBoard-gerbers.zip`
+- Create: `wiring/ardipool/fabrication/extensionBoard-bom.csv`
+- Create: `wiring/ardipool/fabrication/extensionBoard-readme.md`
+
+**Interfaces:**
+- Produces: Gerber, drill, BOM, and assembly files for a PCB manufacturer.
+
+- [ ] **Step 1: Export fabrication data**
+
+Run: `mkdir -p wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/fabrication/extensionBoard-drill`
+Run: `kicad-cli pcb export gerbers --output wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/extensionBoard.kicad_pcb`
+Run: `kicad-cli pcb export drill --output wiring/ardipool/fabrication/extensionBoard-drill wiring/ardipool/extensionBoard.kicad_pcb`
+Run: `zip -r wiring/ardipool/fabrication/extensionBoard-gerbers.zip wiring/ardipool/fabrication/extensionBoard-gerbers wiring/ardipool/fabrication/extensionBoard-drill`
+Expected: Gerber and drill files are generated for all required layers and archived.
+
+- [ ] **Step 2: Generate the fabrication BOM**
+
+Run: `kicad-cli sch export bom --format-preset CSV --output wiring/ardipool/fabrication/extensionBoard-bom.csv wiring/ardipool/extensionBoard.kicad_sch`
+Reconcile the exported BOM with `docs/hardware/ardipool-communication-board/bom.md`. Include reference designators, values, footprints, and quantities.
+
+- [ ] **Step 3: Write fabrication notes**
+
+Document board thickness, copper weight, two-layer stackup, M3 holes, and the requirement to verify module footprints against the physical modules before ordering.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add wiring/ardipool/fabrication
+git commit -m "chore(wiring): export communication board fabrication files"
+```
+
+## Task 9: Rédiger la documentation hardware
+
+**Files:**
+- Create: `docs/hardware/ardipool-communication-board/README.md`
+- Create: `docs/hardware/ardipool-communication-board/wiring.md`
+- Create: `docs/hardware/ardipool-communication-board/assembly.md`
+- Create: `docs/hardware/ardipool-communication-board/testing.md`
+
+**Interfaces:**
+- Consumes: the validated schematic, PCB, BOM, and controller profiles from the spec.
+- Produces: complete assembly, wiring, and test documentation.
+
+- [ ] **Step 1: Write the overview**
+
+Document the board purpose, supported controllers, unchanged relay module, module list, and links to the schematic, PCB, BOM, and fabrication files.
+
+- [ ] **Step 2: Write wiring tables**
+
+Include the universal five-pin controller header, the ArduiTouch adapter, the JC2432W328C adapter, the three-pin probe pinout, the analog terminal, and the six-pin relay terminal. Explicitly state that only one controller adapter is connected at a time.
+
+- [ ] **Step 3: Write assembly instructions**
+
+Cover header soldering, regulator orientation, ADS1115 ADDR, MCP23008 address jumpers, DS3231 battery, fuse/diode polarity, and relay JD-VCC configuration. Include the warning about JC2432W328C battery-switch behavior and mains voltage at relay contacts.
+
+- [ ] **Step 4: Write test procedures**
+
+Include visual inspection, continuity checks, VIN_5V and 3V3 measurements, I²C address scan, DS18B20 read, ADS1115 A3 read, DS3231 read, and four-relay off/on tests. Include the reset test proving all relays remain off.
+
+- [ ] **Step 5: Document firmware profile requirements**
+
+Record the required ArduiTouch and JC2432W328C pin profiles and the ST7789/CST820 display-touch differences. State that firmware changes are handled in a separate plan and are not silently assumed to work.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add docs/hardware/ardipool-communication-board
+git commit -m "docs: add communication board hardware documentation"
+```
+
+## Task 10: Revue finale et livraison
+
+**Files:**
+- Modify: any file identified by final review
+
+**Interfaces:**
+- Consumes: all hardware deliverables.
+- Produces: a reviewed, committed hardware package.
+
+- [ ] **Step 1: Run final checks**
+
+Run: `git diff --check`
+Run: `kicad-cli sch erc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-delivery-erc.json wiring/ardipool/extensionBoard.kicad_sch`
+Run: `kicad-cli pcb drc --format json --severity-all --output /private/var/folders/_5/_r9v01ms4pb889vtgz3gb6800000gn/T/opencode/extensionBoard-delivery-drc.json wiring/ardipool/extensionBoard.kicad_pcb`
+Expected: no whitespace errors and no unreviewed blocking ERC/DRC findings.
+
+- [ ] **Step 2: Verify deliverable completeness**
+
+Confirm that the schematic, PCB, BOM, fabrication files, wiring guide, assembly guide, and test guide all exist and reference the same module pinouts and addresses.
+
+- [ ] **Step 3: Commit final corrections**
+
+```bash
+git add wiring/ardipool/extensionBoard.kicad_sch wiring/ardipool/extensionBoard.kicad_pcb wiring/ardipool/extensionBoard.kicad_pro wiring/ardipool/symbols wiring/ardipool/footprints wiring/ardipool/fabrication docs/hardware/ardipool-communication-board
+git commit -m "chore(wiring): finalize communication board package"
+```
