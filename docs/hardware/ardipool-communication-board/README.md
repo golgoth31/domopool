@@ -50,8 +50,7 @@ n’est pas modifié.
 | Bloc | Module / composant retenu | Rôle |
 |---|---|---|
 | Relais | breakout Adafruit MCP23017 STEMMA QT/Qwiic `5346`, adresse `0x20` | Quatre sorties GPA0 à GPA3 pour les relais ; GPA4 à GPA7 et GPB0 à GPB7 disponibles |
-| Adaptation logique | breakout TXS0108E SparkFun `BOB-19626` | Conversion 3,3 V vers 5 V pour les entrées du module relais |
-| Pilotage relais | buffer **74HC125 DIP-14**, TI `SN74HC125N`, monté dans un support DIP-14 | Buffer non inverseur pour les entrées actives LOW des relais |
+| Pilotage relais | buffer **74HCT125 DIP-14**, TI `SN74HCT125N`, monté dans un support DIP-14 | Buffer non inverseur entre GPA0–GPA3 et J12 pour les entrées actives LOW des relais |
 | Pression / analogique | module **ADS1115 Qoroos 10 broches**, adresse par défaut `0x48` | Quatre entrées analogiques ; pression sur A3 |
 | Horloge | breakout **Adafruit DS3231 Precision RTC `3013` avec CR1220** | RTC I²C, adresse `0x68` ; seule cette version est supportée par cette révision de PCB |
 | Température | sondes **DS18B20** existantes | Bus OneWire commun, pull-up unique de 2,7 kΩ vers 3V3 |
@@ -59,8 +58,9 @@ n’est pas modifié.
 | Relais existants | module **4 relais AZ-Delivery** | Contacts NO/NC/COM et entrées IN1 à IN4 inchangés |
 
 Les circuits intégrés des modules ne sont pas soudés directement sur la carte fille.
-Le buffer 74HC125 est inséré dans son support DIP-14 plutôt que soudé directement sur
-le PCB.
+La chaîne de commande est **MCP23017 → 74HCT125 → J12**. Le buffer U1 `SN74HCT125N`,
+alimenté en **4.5–5.5 V**, est inséré dans son support DIP-14 plutôt que soudé directement
+sur le PCB. R8–R11 sont les seuls pull-ups du pilotage des relais et C3 est conservé.
 
 ## Documentation et fichiers sources
 
@@ -109,32 +109,35 @@ libération sont également repris dans le
 [readme de fabrication](../../../wiring/ardipool/fabrication/extensionBoard-readme.md).
 
 1. **Pinouts, corps et perçages physiques des modules** : comparer les empreintes KiCad
-   aux pièces réelles pour le Qoroos ADS1115, le MCP23017 Adafruit `5346`, le TXS0108E,
-   le DS3231 Adafruit `3013`, le TPS76933EVM-127, les clips Littelfuse `111501`, le
-   support DIP-14 U1, D1, C1/C2/C3 et les borniers. Vérifier aussi le style et la longueur
-   exacts des barrettes de modules et la révision physique du JC2432W328C.
+   aux pièces réelles pour le Qoroos ADS1115, le MCP23017 Adafruit `5346`, le DS3231 Adafruit
+   `3013`, le TPS76933EVM-127, les clips Littelfuse `111501`, le support DIP-14 U1, D1,
+   C1/C2/C3 et les borniers. Vérifier aussi le style et la longueur exacts des barrettes de
+   modules et la révision physique du JC2432W328C.
 2. **ADS1115 ADDR** : vérifier le pull-down physique de la broche ADDR du module Qoroos ;
    l’adresse `0x48` avec ADDR laissé ouvert n’est pas acquise sans ce contrôle.
 3. **MCP23017 RESET** : vérifier le pull-up RESET du module Adafruit `5346` ; RESET est
    laissé non connecté sur la carte fille et doit rester à l’état haut par le réseau du
    module.
-4. **TXS0108E** : vérifier les pull-ups R8–R11, les niveaux haut/bas et notamment le
-   niveau bas sur `BUF_A1` à `BUF_A4` (**U1 requirement: ≤ 0.8 V**), ainsi que VCCB après
-   la diode.
+4. **Niveaux d’entrée U1 et pull-ups** : vérifier **R8–R11 = 10 kΩ** comme seuls pull-ups du
+   pilotage, les niveaux sur GPA0–GPA3 aux broches 2, 5, 9 et 12 (**LOW ≤ 0.8 V** et
+   **HIGH ≥ 2.0 V**), et l’absence de pull-up sur les sorties `IN1`–`IN4`.
 5. **Régulateur et protection** : vérifier l’orientation et le corps du
    TPS76933EVM-127, la stabilité de sa capacité de sortie, le courant 3V3 avec les modules
    réels, et le perçage des clips `111501` (1,05 mm actuel contre environ 1,17 mm recommandé).
 6. **Bornier relais J12** : vérifier la géométrie mécanique d’entrée des câbles et les
    keep-outs par rapport au bornier Adafruit `2135` réel.
-7. **Symbole 74HC125** : si le symbole est rafraîchi, préserver la surcharge
-   `Value = SN74HC125N` et le datasheet
-   `https://www.ti.com/lit/ds/symlink/sn74hc125.pdf`, puis revérifier ERC et nomenclature.
-8. **Mesures d’alimentation** : mesurer `VIN_5V` à **U1 broche 14 sous charge des relais**,
-   ainsi que VCC du module relais et VCCB du TXS0108E après D1.
-9. **Courant des relais** : mesurer le courant sur `IN1`–`IN4`, optocoupleur et pull-ups
-   inclus, au pire cas de `VIN_5V`, et confirmer **≤ 6 mA par entrée**.
+7. **Symbole 74HCT125** : si le symbole est rafraîchi, préserver la surcharge
+   `Value = SN74HCT125N` et le datasheet
+   `https://www.ti.com/lit/ds/symlink/sn74hct125.pdf`, puis revérifier ERC et nomenclature.
+8. **Mesures d’alimentation** : mesurer `VIN_5V` à **U1 broche 14 sous charge des relais** et
+   vérifier qu’il reste dans la plage **4.5–5.5 V**, ainsi que VCC du module relais sur J12.6
+   après D1.
+9. **Courant des relais** : mesurer chaque canal au nœud sortie U1/J12 sur `IN1`–`IN4`, sans
+   branche de pull-up de sortie, au pire cas de `VIN_5V`, confirmer **≤ 6 mA par entrée** et
+   enregistrer la marge mesurée.
 10. **Transitions d’alimentation et reset** : prouver sur prototype qu’**aucun relais ne
-    commute** à la mise sous tension, à la coupure d’alimentation ou au reset du contrôleur.
+    commute** à la mise sous tension, à la coupure d’alimentation ou au reset du contrôleur
+    ou du MCP23017.
 11. **Bus I²C** : vérifier la capacité de ligne, le temps de montée à **100 kHz**, le retour
     de masse et l’absence de conflit d’adresses `0x20`, `0x48` et `0x68`. La résistance
     équivalente attendue est d’environ **1,95 kΩ** avec R2/R3 et les pull-ups des modules ;

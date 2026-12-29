@@ -45,9 +45,9 @@ préalable à la libération (voir gate 7).
 
 ### Export schématique brut — ne pas commander
 
-`extensionBoard-bom.csv` est l'export KiCad brut, conservé **inchangé** :
+`extensionBoard-bom.csv` est l'export KiCad brut, régénéré depuis le schéma simplifié :
 
-- il contient 29 lignes de symboles (29 unités, aucune ligne DNP) avec les colonnes
+- il contient 23 lignes de symboles (23 unités, aucune ligne DNP) avec les colonnes
   `Refs`, `Value`, `Footprint`, `Qty`, `DNP` ;
 - ses valeurs sont des valeurs de symboles, pas des références de commande : par exemple
   J8–J10 valent `DS18B20` (et non des borniers Adafruit 2136), J11 vaut `Analog` (et non
@@ -70,8 +70,7 @@ toutes les lignes de `docs/hardware/ardipool-communication-board/bom.md` :
 |---|---|---:|---|---|
 | ADS1115 | J6 | 1 | Qoroos ADS1115 4 canaux 10 broches (ASIN `B0DP43DDZG`) | `communicationModules:ADS1115_1x10` |
 | Expandeur relais | J3 | 1 | Adafruit MCP23017 5346 | `communicationModules:MCP23017_5346` |
-| Translation de niveau | J4, J5 | 1 | SparkFun BOB-19626 TXS0108E (un seul module, deux rangées) | `communicationModules:TXS0108E_A_1x11` + `communicationModules:TXS0108E_B_1x10` |
-| Buffer relais | U1 | 1 | TI SN74HC125N, 74HC125 non inverseur, DIP-14 | `Package_DIP:DIP-14_W7.62mm` |
+| Buffer relais | U1 | 1 | TI SN74HCT125N, 74HCT125 non inverseur, DIP-14 | `Package_DIP:DIP-14_W7.62mm` |
 | RTC | J7 | 1 | Adafruit DS3231 Precision RTC Breakout 3013 | `communicationModules:DS3231_1x08` |
 | Régulateur 3,3 V | J2 | 1 | TI TPS76933EVM-127, module LDO 3,3 V / 100 mA | `communicationModules:TPS76933EVM_127` |
 | Connecteur sondes | J8, J9, J10 | 3 | Adafruit 2136, bornier à vis 3 broches pas 2,54 mm | `communicationModules:Probe_1x03` |
@@ -85,7 +84,7 @@ toutes les lignes de `docs/hardware/ardipool-communication-board/bom.md` :
 | Condensateur C2 | C2 | 1 | 10 µF, 25 V, électrolytique radial, D5 mm, pas 2,00 mm | `Capacitor_THT:CP_Radial_D5.0mm_P2.00mm` |
 | Résistance 2,7 kΩ | R1 | 1 | 2,7 kΩ, 1/4 W, 5 %, axiale | `Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal` |
 | Résistances 4,7 kΩ | R2, R3 | 2 | 4,7 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
-| Résistances 10 kΩ | R4, R5, R6, R7, R8, R9, R10, R11 | 8 | 10 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
+| Résistances 10 kΩ | R8, R9, R10, R11 | 4 | 10 kΩ, 1/4 W, 5 %, axiale | même empreinte axiale |
 | Connecteurs Dupont | J1 (câblage) | 1 jeu | Adafruit 1954, câbles Dupont femelle/mâle pas 2,54 mm | `N/A` (câblage) |
 | Support U1 | U1 | 1 | Support DIP-14, pas 2,54 mm, largeur 7,62 mm | `Package_DIP:DIP-14_W7.62mm` (support soudé sur le PCB à l'emplacement U1, hors nomenclature schéma) |
 
@@ -97,25 +96,23 @@ absents du schéma :
 | Interface contrôleur | J1 | 1 | Barrette mâle 1×5 pas 2,54 mm | Interface universelle GND/VIN_5V/SDA/SCL/DQ ; type à confirmer avec le jeu Dupont. |
 | Barrette module régulateur | J2 | 1 | Barrette mâle 1×3 pas 2,54 mm | Pour le TPS76933EVM-127. |
 | Barrettes module MCP23017 | J3 | 1 jeu | Barrettes mâles 2,54 mm : 2×1×5 + 2×1×8 (26 broches ; 16 pads GND optionnels JP7/JP8) | Vérifier le nombre et la position exacts contre le module physique. |
-| Barrettes module TXS0108E | J4, J5 | 1 jeu | Barrettes mâles 2,54 mm : 1×11 + 1×10 (21 broches) | Deux rangées du même breakout. |
 | Barrette module ADS1115 | J6 | 1 | Barrette mâle 1×10 pas 2,54 mm | Pour le module Qoroos. |
 | Barrette module DS3231 | J7 | 1 | Barrette mâle 1×8 pas 2,54 mm | Pour le breakout Adafruit 3013. |
 | Visserie M3 | MH1, MH2, MH3, MH4 | 4 | Vis + écrou ou entretoise M3 | Pour les 4 trous NPTH de 3,2 mm (`MountingHole_3.2mm_M3`), exclus de la nomenclature schéma. |
 
 Notes de rapprochement :
 
-- Le breakout TXS0108E unique (1 module SparkFun BOB-19626) est représenté sur le PCB par
-  deux empreintes de connecteur, J4 (rangée A, 11 broches) et J5 (rangée B, 10 broches).
 - F1 correspond à **1 fusible Littelfuse 0217001.MXP + 2 clips Littelfuse 111501** pour une
   seule empreinte PCB ; la nomenclature de commande sépare ces deux lignes (quantités 1
   et 2).
 - J8–J10 sont trois borniers Adafruit 2136 distincts (un par sonde) ; J11 est un bornier
   Adafruit 2139 ; J12 est un bornier Adafruit 2135.
-- Le support DIP-14 est soudé sur le PCB à l'emplacement U1, puis U1 (SN74HC125N) est
+- Le support DIP-14 est soudé sur le PCB à l'emplacement U1, puis U1 (SN74HCT125N) est
   inséré dans ce support ; le support est une ligne `Order-only` de la nomenclature de
   commande. U1 ne doit jamais être soudé directement sur la carte.
 - Les quantités de résistances et condensateurs de `bom.md` sont respectées : 1 × 2,7 kΩ
-  (R1), 2 × 4,7 kΩ (R2–R3), 8 × 10 kΩ (R4–R11), 2 × 100 nF (C1, C3), 1 × 10 µF (C2).
+  (R1), 2 × 4,7 kΩ (R2–R3), 4 × 10 kΩ (R8–R11), 2 × 100 nF (C1, C3), 1 × 10 µF (C2).
+  R8–R11 sont les seuls pull-ups du pilotage des relais, sur les entrées GPA0–GPA3 de U1.
 - La pile CR1220, le support DIP-14, le jeu Dupont Adafruit 1954, les barrettes de modules
   et la visserie M3 sont des lignes `Order-only` de `extensionBoard-order-bom.csv`.
 
@@ -136,9 +133,6 @@ présumé fermé. Les fichiers exportés ici ne sont pas libérés pour producti
    - **ADS1115 Qoroos** : pinout physique des 10 broches, ordre, profondeur/corps du module
      (non vérifiés), perçage, et confirmation du pull-down de la broche ADDR pour l'adresse
      `0x48`.
-   - **TXS0108E SparkFun BOB-19626** : dimensions du corps 27,94 × 12,70 mm, entraxe des
-     deux rangées 10,16 mm, décalage de 2,54 mm de la broche 1 côté B, perçages de 1,016 mm
-     et sens de montage.
    - **DS3231 Adafruit 3013** : encombrement du support de pile/corps 23 × 17,6 mm et
      position du connecteur ; aucun substitut ZS-042 sans redessiner l'empreinte J7.
    - **TPS76933EVM-127** : pinout et repères physiques J1 IN / J2 GND / J3 OUT, épaisseur,
@@ -149,7 +143,7 @@ présumé fermé. Les fichiers exportés ici ne sont pas libérés pour producti
      réel des clips ; ajuster l'empreinte et régénérer les Gerbers si nécessaire.
    - **Support DIP-14 U1** et condensateur C3 : empreinte, orientation et perçage à vérifier
      contre les pièces achetées ; le support DIP-14 est soudé sur le PCB à l'emplacement U1,
-     puis U1 (SN74HC125N) est inséré dans ce support, jamais soudé directement sur la carte.
+     puis U1 (SN74HCT125N) est inséré dans ce support, jamais soudé directement sur la carte.
    - **Bornier relais J12 — géométrie mécanique d'entrée des câbles et keep-out** :
      vérifier que les zones d'exclusion (bandes entrée de câble, haut et bas) et le corridor
      de pads correspondent au bornier Adafruit 2135 physique et au passage des câbles ;
@@ -159,13 +153,16 @@ présumé fermé. Les fichiers exportés ici ne sont pas libérés pour producti
      sondes/analogique/relais (orientation et profondeur), et la révision physique de la
      carte **JC2432W328C** (CON2 doit exposer IO21/IO22, GPIO16 disponible sur CON1).
 2. **Mesures sur carte assemblée** : mesurer `VIN_5V` à U1 (broche 14) sous charge des
-   relais, et vérifier le niveau bas sur `BUF_A1` à `BUF_A4` (≤ 0,8 V, marge retenue ;
-   V_IL max du SN74HC125 = 1,35 V à 4,5 V). Vérifier aussi `VIN_5V` au VCC du module relais
-   et VCCB du TXS0108E après la chute de la diode D1.
-3. **Courant d'entrée des relais** : mesurer le courant sur `IN1` à `IN4` (optocoupleur et
-   pull-ups inclus) au pire cas de `VIN_5V` et confirmer qu'il reste **≤ 6 mA** par entrée.
+   relais et vérifier la plage **4.5–5.5 V**. Vérifier les niveaux sur GPA0–GPA3 aux entrées
+   U1 2/5/9/12 : **LOW ≤ 0.8 V** et **HIGH ≥ 2.0 V**, avec **R8–R11 = 10 kΩ** comme seuls
+   pull-ups du pilotage. Vérifier aussi `VIN_5V` au VCC du module relais sur J12.6 après la
+   chute de la diode D1.
+3. **Courant d'entrée des relais** : mesurer chaque canal au nœud sortie U1/J12 sur `IN1` à
+   `IN4`, sans branche de pull-up de sortie, au pire cas de `VIN_5V` ; confirmer qu'il reste
+   **≤ 6 mA** par entrée et enregistrer la marge mesurée.
 4. **Absence de commutation au démarrage** : confirmer sur prototype qu'aucun relais ne
-   commute à la mise sous tension, à la coupure d'alimentation, ni au reset du contrôleur.
+   commute à la mise sous tension, à la coupure d'alimentation, ni au reset du contrôleur ou
+   du MCP23017.
 5. **Bus I²C** : vérifier la capacité de ligne, le temps de montée à 100 kHz (pull-up
    total attendu ≈ 1,95 kΩ avec R2/R3 et les pull-ups des modules), le retour de masse, et
    l'absence de conflit d'adresses `0x20` (MCP23017), `0x48` (ADS1115), `0x68` (DS3231).
@@ -178,9 +175,9 @@ présumé fermé. Les fichiers exportés ici ne sont pas libérés pour producti
    poids cuivre de 1 oz (35 µm) par face et la finition de surface. Ces valeurs sont une
    hypothèse de travail ; ni le `.kicad_pcb` ni le `.gbrjob` ne les imposent comme intention
    de production. Fermer cette confirmation avant toute commande.
-8. **Préservation de la surcharge du symbole 74HC125** : si le symbole 74HC125 (U1) est
-   rafraîchi ou mis à jour dans KiCad, préserver la surcharge `Value = SN74HC125N` et
-   `Datasheet = https://www.ti.com/lit/ds/symlink/sn74hc125.pdf` (ne pas revenir au
+8. **Préservation de la surcharge du symbole 74HCT125** : si le symbole 74HCT125 (U1) est
+   rafraîchi ou mis à jour dans KiCad, préserver la surcharge `Value = SN74HCT125N` et
+   `Datasheet = https://www.ti.com/lit/ds/symlink/sn74hct125.pdf` (ne pas revenir au
    symbole générique 74LS125), puis revérifier l'ERC et la nomenclature.
 
 ## Régénération des fichiers

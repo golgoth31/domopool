@@ -48,10 +48,10 @@ Avant toute alimentation, inspecter la carte et les modules à la loupe :
 - [ ] L’ADS1115 ADDR est ouvert pour `0x48` ; le pull-down ADDR du module physique a été vérifié.
 - [ ] Le DS3231 est bien un Adafruit `3013` avec CR1220, pas un ZS-042 ; sa pile est correctement
   installée.
-- [ ] Le support DIP-14 est soudé sur le PCB à U1 et le `SN74HC125N` est inséré dans ce support,
+- [ ] Le support DIP-14 est soudé sur le PCB à U1 et le `SN74HCT125N` est inséré dans ce support,
   jamais soudé directement. L’encoche et le repère broche 1 sont alignés ; C3 = 100 nF est présent.
-- [ ] Le TXS0108E est orienté correctement : VCCA = 3V3, VCCB = VIN_5V, OE = 3V3, canaux inutilisés
-  à GND.
+- [ ] Les quatre OE de U1 (broches 1, 4, 10 et 13) sont reliés à GND et R8–R11 sont les seuls
+  pull-ups du pilotage des relais, sur les entrées GPA0–GPA3.
 - [ ] Le module relais est inchangé, JD-VCC est configuré hors tension, et aucun contact
   NO/NC/COM n’est routé sur la carte fille.
 - [ ] Les étiquettes de fonctions des connecteurs J1, J8–J12 et interfaces modules, ainsi que
@@ -69,23 +69,24 @@ de pull-up avec un court-circuit franc.
 
 | Contrôle | Résultat attendu |
 |---|---|
-| J1.1 → masses J2/J3/J4/J5/J6/J7/J8–J12 | Continuité de masse selon le schéma ; retour de masse du bus I²C vérifié séparément |
+| J1.1 → masses J2/J3/J6/J7/J8–J12 | Continuité de masse selon le schéma ; retour de masse du bus I²C vérifié séparément |
 | J1.2 → entrée F1 | Continuité sur `VIN_5V_IN` |
 | Sortie F1 → anode D1 (broche 2 du symbole) | Continuité |
-| Cathode D1 (broche 1) → U1.14, J12.6, VCCB TXS0108E et entrée du régulateur | Continuité sur `VIN_5V` protégé |
+| Cathode D1 (broche 1) → U1.14, J12.6 et entrée du régulateur | Continuité sur `VIN_5V` protégé |
 | Sortie régulateur / J2.3 → VCC 3V3 des modules et pull-ups R1/R2/R3 | Continuité sur `3V3` |
 | J1.3/J1.4 → JP5.4/JP5.3, J6 SDA/SCL et J7 SDA/SCL | Continuité SDA et SCL, sans inversion |
 | J1.5 → J8/J9/J10 broche 2 et R1 | Continuité DQ OneWire |
-| GPA0–GPA3 → TXS A1–A4 | Continuité de chaque canal, sans permutation |
-| TXS B1–B4 → `BUF_A1`–`BUF_A4` → U1 broches 2/5/9/12 | Continuité de chaque canal |
+| GPA0–GPA3 → U1 broches 2/5/9/12 | Continuité de chaque canal, sans permutation |
+| R8–R11 → VIN_5V et GPA0–GPA3 | Continuité des quatre pull-ups d’entrée, sans permutation |
 | U1 broches 3/6/8/11 → J12.2/J12.3/J12.4/J12.5 | Continuité IN1–IN4, sans permutation |
 | U1 broches 1/4/10/13 → GND | Continuité : les quatre OE sont bien à GND |
 | Broches voisines non reliées et rails non prévus | Aucun court-circuit franc ; vérifier notamment SDA/SCL/DQ contre GND et VIN_5V |
 
-Vérifier aussi la présence et la valeur des pull-ups : R1 = 2,7 kΩ vers 3V3, R2/R3 = 4,7 kΩ vers
-3V3, R4–R11 = 10 kΩ vers VIN_5V. Contrôler le pull-down ADDR de l’ADS1115 et le pull-up RESET du
-MCP23017 sur les modules physiques ; ces deux vérifications sont des gates ouverts tant qu’elles
-ne sont pas documentées.
+Vérifier aussi la présence et la valeur des pull-ups : **R1 = 2.7 kΩ** vers 3V3,
+**R2/R3 = 4.7 kΩ** vers 3V3 et **R8–R11 = 10 kΩ** vers VIN_5V. R8–R11 sont les seuls pull-ups
+du pilotage des relais ; les sorties IN1–IN4 n’ont pas de pull-up. Contrôler le pull-down ADDR
+de l’ADS1115 et le pull-up RESET du MCP23017 sur les modules physiques ; ces deux vérifications
+sont des gates ouverts tant qu’elles ne sont pas documentées.
 
 **Critère :** toutes les continuités correspondent au schéma validé et aucun court-circuit
 inattendu n’est présent. En cas d’écart, arrêter et corriger avant alimentation.
@@ -104,7 +105,7 @@ inattendu n’est présent. En cas d’écart, arrêter et corriger avant alimen
    (GPA0–GPA3 à HIGH) et vérifier cet état avant de poursuivre les mesures.
 3. Mesurer l’entrée brute sur J1 broche 2 (`VIN_5V_IN`) puis le rail protégé `VIN_5V` après F1/D1.
 4. Mesurer `3V3` à la sortie du régulateur (borne module `J3 OUT`, J2 broche 3 carte) et aux VCC
-des modules MCP23017, ADS1115, DS3231 et TXS0108E VCCA.
+des modules MCP23017, ADS1115 et DS3231.
 5. Répéter les mesures avec le module relais connecté et les quatre canaux sollicités, puis
    enregistrer les valeurs et leur stabilité. Ne pas dépasser les 100 mA du rail 3V3 du
    TPS76933EVM-127.
@@ -112,8 +113,8 @@ des modules MCP23017, ADS1115, DS3231 et TXS0108E VCCA.
 | Point de mesure | Exigence / observation à enregistrer |
 |---|---|
 | J1.2 `VIN_5V_IN` | Tension d’entrée brute et polarité correcte ; alimenter depuis la source 5 V prévue |
-| **U1 broche 14 `VIN_5V`, sous charge des relais** | Mesure obligatoire sous charge ; U1 accepte une plage 2–6 V. Enregistrer la valeur minimale/instantanée et vérifier qu’elle reste dans les exigences de tous les circuits alimentés |
-| J12.6 VCC relais et VCCB TXS0108E | Mesurer après la chute de D1, avec les relais en charge ; vérifier les plages des modules réels |
+| **U1 broche 14 `VIN_5V`, sous charge des relais** | Mesure obligatoire sous charge ; U1 accepte une plage **4.5–5.5 V**. Enregistrer la valeur minimale/instantanée et vérifier qu’elle reste dans les exigences de tous les circuits alimentés |
+| J12.6 VCC relais | Mesurer après la chute de D1, avec les relais en charge ; vérifier la plage du module réel |
 | Entrée LDO / J2.1 | Le TPS76933EVM-127 accepte 3–6 V en entrée ; enregistrer la tension réelle |
 | J2.3 / `3V3` | Tension nominale **3,3 V**, stable avec tous les modules et sous charge ; vérifier le courant total ≤ 100 mA et la stabilité de la capacité de sortie |
 
@@ -216,71 +217,59 @@ correspondance et la logique active LOW :
    autre relais ne change.
 3. Répéter avec les quatre relais on puis tous off, puis recommencer avec l’autre contrôleur si
    le firmware séparé le prend en charge.
-4. Relever les niveaux `BUF_A1`–`BUF_A4`, `IN1`–`IN4`, `VIN_5V` et `3V3` pendant ces essais.
+4. Relever les niveaux `GPA0`–`GPA3`, `IN1`–`IN4`, `VIN_5V` et `3V3` pendant ces essais.
 
 **Critère :** chacun des quatre relais commute uniquement sur sa commande, avec off = HIGH et
 on = LOW, sans commutation parasite. Le module relais reste inchangé.
 
-### 9.2 Niveau bas TXS0108E / U1 et pull-ups
+### 9.2 Niveaux d’entrée U1 et pull-ups
 
 Pour chaque canal, commander le relais correspondant **on** afin de forcer le niveau bas, puis
 mesurer au point d’entrée de U1 :
 
-| Canal | Point à mesurer | Broche U1 | Limite requise |
+| Canal | Point à mesurer | Broche U1 | Limite LOW requise |
 |---|---|---:|---:|
-| 1 | `BUF_A1` | 2 | **≤ 0.8 V** |
-| 2 | `BUF_A2` | 5 | **≤ 0.8 V** |
-| 3 | `BUF_A3` | 9 | **≤ 0.8 V** |
-| 4 | `BUF_A4` | 12 | **≤ 0.8 V** |
+| 1 | `GPA0` | 2 | **≤ 0.8 V** |
+| 2 | `GPA1` | 5 | **≤ 0.8 V** |
+| 3 | `GPA2` | 9 | **≤ 0.8 V** |
+| 4 | `GPA3` | 12 | **≤ 0.8 V** |
 
-Mesurer également l’état haut/off et vérifier R8–R11 = 10 kΩ vers `VIN_5V`. Ces mesures constituent
-le contrôle des **pull-ups et niveaux bas du TXS0108E** : le TXS0108E ne doit pas laisser un niveau
-bas au-dessus de la limite U1. La limite **U1 requirement: ≤ 0.8 V** est la marge retenue pour ce
-projet ; la fiche SN74HC125 indique par ailleurs V_IL max = 1,35 V à 4,5 V, ce qui ne dispense pas
-de respecter la limite projet plus stricte. Vérifier le niveau haut par rapport à la fiche du
-SN74HC125 à la tension VCC réellement mesurée.
+Mesurer également l’état haut/off au même point et vérifier **HIGH ≥ 2.0 V**. Vérifier
+**R8–R11 = 10 kΩ** vers `VIN_5V` comme seuls pull-ups du pilotage et l’absence de pull-up sur
+les sorties IN1–IN4. Ces mesures constituent le contrôle des **pull-ups et niveaux d’entrée de
+U1**. Les seuils sont ceux du SN74HCT125 sur sa plage d’alimentation **4.5–5.5 V** : V_IL max =
+0.8 V et V_IH min = 2.0 V. Datasheet : https://www.ti.com/lit/ds/symlink/sn74hct125.pdf.
 
-**Critère :** les quatre niveaux bas sont ≤ 0.8 V, les niveaux haut/off sont valides et les
-pull-ups sont présents. Toute valeur hors limite est un échec à corriger avant libération.
+**Critère :** les quatre niveaux bas sont ≤ 0.8 V, les quatre niveaux haut/off sont ≥ 2.0 V et
+les pull-ups sont présents. Toute valeur hors limite est un échec à corriger avant libération.
 
-### 9.3 Courant total de sortie U1 et branches `IN1`–`IN4`
+### 9.3 Courant de sortie U1 vers J12
 
 Au pire cas de `VIN_5V`, avec le module relais connecté, mesurer le **courant total absorbé par
-chaque sortie U1 à l’état on**, et pas seulement le courant dans le fil J12. Sur chaque canal, le
-nœud INx alimente deux chemins vers la sortie U1 à LOW : la branche optocoupleur/J12 et le pull-up
-R4–R7 vers `VIN_5V`. Les deux courants doivent donc être inclus dans la mesure.
+chaque sortie U1 à l’état on** au nœud entre U1 et J12. Le montage approuvé ne comporte **aucune
+branche de pull-up de sortie** : il n’y a pas de courant de pull-up de sortie à additionner. La
+mesure doit inclure l’optocoupleur et tout autre chemin effectivement présent sur le prototype.
 
-**Méthode préférée — mesure totale avant la séparation R4–R7/J12.** Hors tension, ouvrir la
-liaison entre la broche de sortie U1 et le nœud INx, puis insérer l’ampèremètre **en série entre
-U1 et ce nœud, avant la séparation vers R4–R7 et J12**. Le courant du pull-up et celui de
-l’optocoupleur traversent ainsi tous deux le mètre. Ne pas insérer le mètre uniquement dans le fil
-J12 : cette mesure exclurait le courant du pull-up qui circule sur le PCB. Rétablir la liaison
-hors tension après l’essai.
+**Méthode — mesure en série au nœud U1/J12.** Hors tension, ouvrir la liaison entre la broche de
+sortie U1 et le nœud INx, puis insérer l’ampèremètre **en série entre U1 et J12**. Rétablir la
+liaison hors tension après l’essai.
 
-| Canal | Insertion exacte de l’ampèremètre, en série | Branches réunies après le mètre |
+| Canal | Insertion exacte de l’ampèremètre, en série | Point J12 et charge mesurée |
 |---|---|---|
-| IN1 | `U1.3 (1Y)` — ampèremètre — nœud `IN1` | R4 vers `VIN_5V` et J12.2 vers l’optocoupleur IN1 |
-| IN2 | `U1.6 (2Y)` — ampèremètre — nœud `IN2` | R5 vers `VIN_5V` et J12.3 vers l’optocoupleur IN2 |
-| IN3 | `U1.8 (3Y)` — ampèremètre — nœud `IN3` | R6 vers `VIN_5V` et J12.4 vers l’optocoupleur IN3 |
-| IN4 | `U1.11 (4Y)` — ampèremètre — nœud `IN4` | R7 vers `VIN_5V` et J12.5 vers l’optocoupleur IN4 |
-
-**Méthode alternative — mesure et somme des deux branches.** Si la liaison U1 ne peut pas être
-ouverte, effectuer les branchements hors tension, puis mesurer les deux branches dans les mêmes
-conditions on et au même `VIN_5V`. Pour la branche optocoupleur, insérer le mètre en série dans le
-fil reliant J12.2 à IN1 du module (pour IN2 : J12.3 à IN2 ; pour IN3 : J12.4 à IN3 ; pour IN4 :
-J12.5 à IN4). Pour la branche pull-up du canal considéré, l’insérer entre `VIN_5V` et R4 (IN1),
-R5 (IN2), R6 (IN3) ou R7 (IN4), ou entre cette résistance et le nœud INx correspondant. Pour chaque
-canal, calculer `I_total = |I_optocoupleur| + |I_Rx|`, sans omettre une autre branche effectivement
-présente sur le prototype.
+| IN1 | `U1.3 (1Y)` — ampèremètre — nœud `IN1` | J12.2 vers l’optocoupleur IN1 |
+| IN2 | `U1.6 (2Y)` — ampèremètre — nœud `IN2` | J12.3 vers l’optocoupleur IN2 |
+| IN3 | `U1.8 (3Y)` — ampèremètre — nœud `IN3` | J12.4 vers l’optocoupleur IN3 |
+| IN4 | `U1.11 (4Y)` — ampèremètre — nœud `IN4` | J12.5 vers l’optocoupleur IN4 |
 
 Commander successivement chaque relais on et enregistrer le courant on et off, la valeur de
-`VIN_5V` et la méthode/insertion utilisée pour chaque canal.
+`VIN_5V`, le point d’insertion utilisé et la marge mesurée par rapport à la limite pour chaque
+canal.
 
 **Critère : ≤ 6 mA par canal `IN1`–`IN4` au pire cas de `VIN_5V`**, où le courant évalué est le
-**courant total de sortie U1**, `I_total = |I_optocoupleur| + |I_Rx|`, et non seulement le courant
-de la branche J12. Cette limite inclut l’optocoupleur, le pull-up R4–R7 et tout autre chemin
-présent. Ne pas se limiter au calcul approximatif du pull-up ; si une branche n’est pas mesurée,
-le gate reste ouvert.
+**courant total de sortie U1 mesuré au nœud U1/J12**, sans branche de pull-up de sortie. Ne pas se
+limiter à un calcul approximatif ; si un chemin présent n’est pas mesuré, le gate reste ouvert. Si
+la limite ne peut pas être respectée avec une marge suffisante, arrêter et réviser la sélection du
+composant plutôt que de substituer silencieusement une autre référence.
 
 ## 10. Preuve d’absence de commutation aux transitions
 
@@ -296,14 +285,16 @@ Après le boot, commander explicitement les quatre relais off pour les essais qu
 | **Power-on** | Mettre sous tension la carte et le contrôleur depuis l’état éteint, avec le module relais connecté et en charge | Aucun relais ne commute pendant la montée de VIN_5V/3V3 et l’initialisation |
 | **Power-down** | Couper l’alimentation puis observer jusqu’à décharge complète | Aucun relais ne commute pendant la descente des rails |
 | **Controller reset** | Réinitialiser uniquement le contrôleur sans couper la carte, puis recommencer plusieurs fois | Aucun relais ne commute pendant le reset et la réinitialisation du MCP23017 |
+| **MCP23017 reset** | Réinitialiser uniquement le MCP23017 par le moyen physique validé sur le module, sans couper la carte ni modifier le câblage RESET documenté, puis recommencer plusieurs fois | Aucun relais ne commute pendant le reset, la haute impédance des sorties et la réinitialisation |
 
-Répéter ces trois essais avec chaque adaptateur contrôleur supporté, **un seul connecté à la
+Répéter ces quatre essais avec chaque adaptateur contrôleur supporté, **un seul connecté à la
 fois**, et avec les relais en charge. Vérifier également les cycles après une commande on/off afin
 de ne pas masquer un état initial particulier.
 
-**Critère : aucun relais ne commute au power-on, au power-down ou au reset du contrôleur.** Un
-clic, un changement de contact ou une impulsion observée est un échec. Les pull-ups et le buffer
-toujours actif ne constituent pas une preuve : seul le résultat mesuré clôt ce gate.
+**Critère : aucun relais ne commute au power-on, au power-down ou au reset du contrôleur ou du
+MCP23017.** Un clic, un changement de contact ou une impulsion observée est un échec. Les pull-ups
+R8–R11 et le buffer toujours actif ne constituent pas une preuve : seul le résultat mesuré clôt ce
+gate.
 
 ## 11. Gates différés à clôturer avec les preuves
 
@@ -312,14 +303,16 @@ Les procédures ci-dessus alimentent les gates suivants, sans les clôturer auto
 - [ ] Pinouts/corps/perçages physiques de tous les modules et connecteurs, style/longueur des
   barrettes, et révision JC2432W328C.
 - [ ] Pull-down ADS1115 ADDR et pull-up MCP23017 RESET vérifiés sur les modules réels.
-- [ ] Pull-ups/niveaux TXS0108E, `VIN_5V` à U1 pin 14 sous charge, et `BUF_A1`–`BUF_A4` ≤ 0.8 V.
+- [ ] **R8–R11 = 10 kΩ** comme seuls pull-ups du pilotage, niveaux GPA0–GPA3 **LOW ≤ 0.8 V**
+   et **HIGH ≥ 2.0 V**, et `VIN_5V` à U1 pin 14 sous charge dans la plage **4.5–5.5 V**.
 - [ ] Orientation/stabilité du régulateur, courant 3V3, et perçage/ajustement des clips `111501`.
 - [ ] Géométrie mécanique d’entrée des câbles et keep-out du bornier relais J12.
-- [ ] Préservation de la surcharge du symbole 74HC125 `Value = SN74HC125N` et de son datasheet TI
-  lors de tout rafraîchissement, avec ERC/nomenclature revérifiés.
-- [ ] Courant total de sortie U1 sur `IN1`–`IN4` ≤ 6 mA au pire cas de `VIN_5V`, mesuré avant la
-  séparation R4–R7/J12 ou obtenu en sommant les branches optocoupleur et pull-up.
-- [ ] Aucun relais ne commute au power-on, power-down ou controller reset.
+- [ ] Préservation de la surcharge du symbole 74HCT125 `Value = SN74HCT125N` et du datasheet
+  `https://www.ti.com/lit/ds/symlink/sn74hct125.pdf` lors de tout rafraîchissement, avec
+  ERC/nomenclature revérifiés.
+- [ ] Courant total de sortie U1 sur `IN1`–`IN4` **≤ 6 mA** au pire cas de `VIN_5V`, mesuré au
+  nœud U1/J12 sans branche de pull-up de sortie, avec la marge mesurée enregistrée.
+- [ ] Aucun relais ne commute au power-on, power-down, controller reset ou MCP23017 reset.
 - [ ] Capacité/temps de montée I²C à 100 kHz, retour de masse, pull-up équivalent attendu
   ≈ 1,95 kΩ et adresses `0x20`/`0x48`/`0x68` sans conflit.
 - [ ] Étiquettes de broches des connecteurs et annotation du support U1 vérifiées ; corrections
