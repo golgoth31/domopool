@@ -1,6 +1,5 @@
 (sym_lib_table
 	(version 7)
 	(lib (name "arduitouch") (type "Legacy") (uri "${KIPRJMOD}/arduitouch.lib") (options "") (descr ""))
-	(lib (name "ardipool-cache") (type "Legacy") (uri "${KIPRJMOD}/ardipool-cache.lib") (options "") (descr "Legacy project cache library"))
 	(lib (name "communicationModules") (type "KiCad") (uri "${KIPRJMOD}/symbols/communicationModules.kicad_sym") (options "") (descr "ArduiPool communication board connectors and module headers"))
 )
