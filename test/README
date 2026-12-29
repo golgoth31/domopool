@@ -9,3 +9,7 @@ in the development cycle.
 
 More information about PIO Unit Testing:
 - https://docs.platformio.org/page/plus/unit-testing.html
+
+## Native hardware configuration tests
+
+Run `pio test -e native`. The suite checks the OneWire bus on GPIO25, relay pins GPIO13/32/33/16, I²C pins GPIO26/27, the ADS1115 address `0x48`, and pressure channel 3 by reading `src/main.cpp`.

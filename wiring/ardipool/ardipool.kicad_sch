@@ -8579,52 +8579,6 @@
 			)
 		)
 	)
-	(sheet
-		(at 256.54 90.17)
-		(size 16.51 16.51)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(stroke
-			(width 0)
-			(type solid)
-		)
-		(fill
-			(color 0 0 0 0)
-		)
-		(uuid "00000000-0000-0000-0000-00005f11bcc8")
-		(property "Sheetname" "Sheet5F11BCC7"
-			(at 256.54 89.4584 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left bottom)
-			)
-		)
-		(property "Sheetfile" "extensionBoard.kicad_sch"
-			(at 256.54 107.2646 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left top)
-			)
-		)
-		(instances
-			(project "ardipool"
-				(path "/b1d88e18-bb50-47d3-ae7d-f6a65f928004"
-					(page "2")
-				)
-			)
-		)
-	)
 	(sheet_instances
 		(path "/"
 			(page "1")
