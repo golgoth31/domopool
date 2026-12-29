@@ -13,13 +13,13 @@ de fils et sur les repères éventuellement différents des modules.
 | Net | Emplacement et fonction |
 |---|---|
 | `VIN_5V_IN` | Entrée brute : broche 2 de J1 (nommée `VIN_5V` sur le connecteur) jusqu’au fusible F1 |
-| `VIN_5V` | Rail protégé, après F1 et la diode D1 : module régulateur, TXS0108E VCCB, buffer 74HC125 et VCC relais |
+| `VIN_5V` | Rail protégé, après F1 et la diode D1 : module régulateur, buffer 74HCT125 et VCC relais |
 | `3V3` | Sortie régulée du TPS76933EVM-127 (100 mA max.) : borne `J3 OUT` du module, soit J2 broche 3 du schéma |
 
 Ne pas alimenter une charge depuis `VIN_5V_IN` : elle contournerait le fusible et la diode.
-Le 5 V de l’adaptateur contrôleur alimente le module LDO TPS76933EVM-127 et le côté 5 V du
-TXS0108E. Le rail régulé `3V3` alimente les modules de la carte fille. Le rail d’alimentation
-des relais reste connecté à `VIN_5V`, après la protection F1/D1.
+Le 5 V de l’adaptateur contrôleur alimente le module LDO TPS76933EVM-127 et le buffer U1.
+Le rail régulé `3V3` alimente les modules de la carte fille. Le rail d’alimentation des relais
+reste connecté à `VIN_5V`, après la protection F1/D1.
 
 Attention aux homonymes : `J1`, `J2` et `J3` peuvent désigner les bornes du module
 régulateur dans sa documentation TI, tandis que J1, J2 et J3 sont aussi des repères de la
@@ -188,52 +188,53 @@ configurations possibles du jumper JD-VCC sont décrites dans [assembly.md](asse
 
 ### 6.1 Chaîne de commande des relais
 
-| Relais | MCP23017 | TXS0108E | 74HC125 (U1) | J12 |
-|---|---|---|---|---|
-| Filtration | GPA0 | A1 → B1 | `BUF_A1` : 1A (2) → 1Y (3) | IN1 (2) |
-| pH | GPA1 | A2 → B2 | `BUF_A2` : 2A (5) → 2Y (6) | IN2 (3) |
-| CH | GPA2 | A3 → B3 | `BUF_A3` : 3A (9) → 3Y (8) | IN3 (4) |
-| Lumière | GPA3 | A4 → B4 | `BUF_A4` : 4A (12) → 4Y (11) | IN4 (5) |
+La chaîne est **MCP23017 → 74HCT125 → J12**.
+
+| Relais | MCP23017 | 74HCT125 (U1) | J12 |
+|---|---|---|---|
+| Filtration | GPA0 | `GPA0` : 1A (2) → 1Y (3) | IN1 (2) |
+| pH | GPA1 | `GPA1` : 2A (5) → 2Y (6) | IN2 (3) |
+| CH | GPA2 | `GPA2` : 3A (9) → 3Y (8) | IN3 (4) |
+| Lumière | GPA3 | `GPA3` : 4A (12) → 4Y (11) | IN4 (5) |
 
 Chemin électrique :
 
 ```text
 MCP23017 GPA0..GPA3
-    -> TXS0108E A1..A4 (3V3)
-    -> TXS0108E B1..B4 (VIN_5V)
-    -> 74HC125 A1..A4 (entrées avec pull-ups 10 kΩ vers VIN_5V)
-    -> 74HC125 Y1..Y4
-    -> module relais IN1..IN4
+    -> 74HCT125 A1..A4 (entrées avec pull-ups R8–R11 de 10 kΩ vers VIN_5V)
+    -> 74HCT125 Y1..Y4
+    -> J12 IN1..IN4
 ```
 
-- TXS0108E : `VCCA = 3V3`, `VCCB = VIN_5V`, `OE` relié à `3V3` ; A5 à A8 et B5 à B8 reliés à
-  GND.
-- Pull-ups **10 kΩ vers `VIN_5V`** : R8 à R11 sur les entrées `BUF_A1`–`BUF_A4` du buffer,
-  R4 à R7 sur ses sorties `IN1`–`IN4`.
-- U1 `SN74HC125N` : VCC (broche 14) sur `VIN_5V`, GND (broche 7), C3 = **100 nF** au plus
-  près entre `VIN_5V` et GND.
+- Pull-ups **10 kΩ vers `VIN_5V`** : R8–R11 sur GPA0–GPA3 et les entrées 2, 5, 9 et 12 de U1.
+  Ce sont les seuls pull-ups du pilotage des relais ; les sorties `IN1`–`IN4` n’ont pas de
+  pull-up.
+- U1 `SN74HCT125N` : alimentation **4.5–5.5 V**, VCC (broche 14) sur `VIN_5V`, GND (broche 7),
+  C3 = **100 nF** conservé au plus près entre `VIN_5V` et GND. Datasheet :
+  https://www.ti.com/lit/ds/symlink/sn74hct125.pdf.
 - Les quatre OE (broches 1, 4, 10 et 13), actifs à LOW, sont reliés directement à GND : le
-  buffer est toujours actif. Les pull-ups maintiennent les relais à l’état off au reset, sous
-  réserve de la preuve expérimentale exigée dans [testing.md](testing.md).
+  buffer est toujours actif. Pendant un reset ou une haute impédance du MCP23017, R8–R11
+  maintiennent les entrées de U1 à l’état haut et les sorties maintiennent les relais actifs
+  LOW à l’état off. L’absence de commutation pendant les resets et transitions d’alimentation
+  reste à prouver expérimentalement selon [testing.md](testing.md).
 - Le firmware doit écrire GPA0 à GPA3 à **HIGH dans le latch du MCP23017 avant de les
   configurer en sorties**, car le latch reset à 0. Cette exigence appartient au plan firmware
   séparé et ne doit pas être présumée implémentée.
 
 ### 6.2 Contrôles électriques sur la carte assemblée
 
-- Mesurer `VIN_5V` sur **U1 broche 14 avec les relais en charge**, ainsi que VCC du module
-  relais et VCCB du TXS0108E après la chute de D1.
-- Mesurer le niveau bas sur **`BUF_A1` à `BUF_A4`** : **U1 requirement: ≤ 0.8 V** (0,8 V,
-  marge retenue ; la fiche TI du SN74HC125 donne V_IL max = 1,35 V à 4,5 V).
-- Vérifier les pull-ups et les niveaux du TXS0108E, puis mesurer le **courant total de sortie
-  U1** sur chaque canal `IN1`–`IN4` (optocoupleur et pull-ups inclus) : **≤ 6 mA par entrée**
-  au pire cas de `VIN_5V`. Insérer l’ampèremètre en série aux points exacts **`U1.3`/IN1**,
-  **`U1.6`/IN2**, **`U1.8`/IN3** et **`U1.11`/IN4**, avant la séparation vers R4–R7 et J12.
-  Si cette liaison ne peut pas être ouverte, mesurer et sommer les deux branches avec
-  **`I_total = |I_optocoupleur| + |I_Rx|`**, conformément à la procédure détaillée dans
+- Mesurer `VIN_5V` sur **U1 broche 14 avec les relais en charge** et vérifier la plage
+  **4.5–5.5 V**, ainsi que VCC du module relais sur J12.6 après la chute de D1.
+- Mesurer les niveaux sur **GPA0–GPA3** aux entrées 2, 5, 9 et 12 de U1 : **LOW ≤ 0.8 V** et
+  **HIGH ≥ 2.0 V**, conformément à la fiche du SN74HCT125. Vérifier **R8–R11 = 10 kΩ** comme
+  seuls pull-ups du pilotage.
+- Mesurer le **courant total de sortie U1** de chaque canal au nœud U1/J12, sans branche de
+  pull-up de sortie : **≤ 6 mA par entrée** au pire cas de `VIN_5V`, avec la marge mesurée
+  enregistrée. Insérer l’ampèremètre en série aux points exacts **`U1.3`/IN1/J12.2**,
+  **`U1.6`/IN2/J12.3**, **`U1.8`/IN3/J12.4** et **`U1.11`/IN4/J12.5**, conformément à
   [testing.md](testing.md).
 - Vérifier qu’**aucun relais ne commute** à la mise sous tension, à la coupure d’alimentation
-  ni au reset du contrôleur.
+  ni au reset du contrôleur ou du MCP23017.
 
 ## 7. Profils firmware requis — ne pas confondre avec le câblage
 

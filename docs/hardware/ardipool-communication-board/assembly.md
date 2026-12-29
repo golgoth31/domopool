@@ -23,9 +23,9 @@
    ou assembler : il est marqué **SCHEMATIC EXPORT ONLY — NOT FOR ORDERING OR ASSEMBLY**.
 2. Vérifier les pinouts, corps, perçages, orientations et keep-outs des modules physiques
    contre les empreintes KiCad. Cette vérification comprend notamment le Qoroos ADS1115, le
-   MCP23017 Adafruit `5346`, le TXS0108E, le DS3231 Adafruit `3013`, le
-   TPS76933EVM-127, les clips de fusible Littelfuse `111501`, le support DIP-14 et les
-   borniers. Vérifier également le style et la longueur exacts des barrettes.
+   MCP23017 Adafruit `5346`, le DS3231 Adafruit `3013`, le TPS76933EVM-127, les clips de
+   fusible Littelfuse `111501`, le support DIP-14 et les borniers. Vérifier également le style
+   et la longueur exacts des barrettes.
 3. Pour le JC2432W328C, confirmer que CON2 expose IO21/IO22 et que GPIO16 est disponible sur
    CON1. Ne brancher qu’**un seul adaptateur contrôleur à la fois**.
 4. Identifier les repères broche 1 sur le PCB, les modules et les connecteurs. Travailler hors
@@ -42,7 +42,6 @@ de soudure et la continuité de chaque broche avant d’insérer les modules.
 | J1 | Interface universelle contrôleur, 1×5 | Barrette mâle 1×5 pas 2,54 mm ; broches 1–5 = GND, VIN_5V, SDA, SCL, DQ. Confirmer le type avec le jeu Dupont Adafruit `1954`. |
 | J2 | Régulateur TPS76933EVM-127, 1×3 | Barrette 1×3 ; broches carte 1 = VIN_5V, 2 = GND, 3 = 3V3. Ne pas confondre avec les bornes J1/J2/J3 du module TI. |
 | J3 | MCP23017 Adafruit `5346` | Barrettes du module selon la nomenclature contrôlante (26 broches logiques ; pads JP7/JP8 optionnels). Vérifier le nombre et la position contre le module réel. I²C uniquement par JP5. |
-| J4 / J5 | Un seul breakout TXS0108E SparkFun `BOB-19626` | Deux rangées du même module : J4 rangée A 1×11 et J5 rangée B 1×10. Respecter l’entraxe de 10,16 mm et le décalage de 2,54 mm de la broche 1 côté B ; vérifier le sens de montage. |
 | J6 | ADS1115 Qoroos 10 broches | Barrette 1×10 ; vérifier l’ordre physique des broches et le corps du module avant insertion. |
 | J7 | DS3231 Adafruit `3013`, 1×8 | Barrette 1×8 ; vérifier la position du connecteur et l’encombrement du support de pile. Aucun module ZS-042 de substitution. |
 | J8–J10 | Trois borniers sondes Adafruit `2136`, 3 broches | Un bornier par sonde ; broches 1–3 = GND, DQ, VDD. |
@@ -56,9 +55,9 @@ schéma.
 
 ## 3. Composants passifs, fusible et diode
 
-- Installer R1 = **2,7 kΩ** (pull-up OneWire DQ vers 3V3), R2/R3 = **4,7 kΩ** (pull-ups
-  SDA/SCL vers 3V3), et R4–R11 = **10 kΩ** (huit résistances vers VIN_5V pour les entrées et
-  sorties du buffer).
+- Installer **R1 = 2.7 kΩ** (pull-up OneWire DQ vers 3V3), **R2/R3 = 4.7 kΩ** (pull-ups
+  SDA/SCL vers 3V3) et **R8–R11 = 10 kΩ** (quatre résistances vers VIN_5V, seuls pull-ups des
+  entrées GPA0–GPA3 du pilotage des relais).
 - Installer C1 = **100 nF** et C3 = **100 nF** ; C3 doit être placé au plus près de U1 entre
   VIN_5V et GND. Installer C2 = **10 µF** sur 3V3 en respectant sa polarité d’électrolytique.
 - F1 reçoit **un fusible Littelfuse `0217001.MXP`, 1 A rapide, 5×20 mm**, maintenu par
@@ -135,29 +134,28 @@ les modules réels.
 - Les broches 32K, SQW et RST restent inutilisées. L’EEPROM AT24C32 éventuellement présente sur
   le module n’est pas utilisée par le firmware actuel.
 
-## 8. TXS0108E et buffer U1 dans son support DIP-14
-
-### TXS0108E
-
-Monter le breakout SparkFun `BOB-19626` sur les deux rangées J4/J5 dans le sens vérifié.
-Câbler `VCCA = 3V3`, `VCCB = VIN_5V` et `OE = 3V3`. Relier A5–A8 et B5–B8 à GND. Les canaux
-A1–A4 reçoivent GPA0–GPA3 ; B1–B4 deviennent `BUF_A1`–`BUF_A4` vers U1. Les pull-ups R8–R11
-de 10 kΩ vers VIN_5V restent en place et leurs niveaux doivent être mesurés lors des tests.
+## 8. Buffer U1 dans son support DIP-14
 
 ### U1 — support d’abord, circuit intégré ensuite
 
 1. **Souder le support DIP-14 sur le PCB à l’emplacement U1**, en alignant son repère broche 1
    avec celui du PCB.
-2. Insérer ensuite le **TI `SN74HC125N`** dans ce support, hors tension, en alignant l’encoche
+2. Insérer ensuite le **TI `SN74HCT125N`** dans ce support, hors tension, en alignant l’encoche
    et le repère broche 1 du boîtier avec ceux du support. **Ne jamais souder U1 directement sur
    la carte fille.**
-3. Vérifier que VCC (broche 14) est sur `VIN_5V`, GND (broche 7) sur la masse, et que les quatre
-   OE (broches 1, 4, 10 et 13) sont reliés directement à GND. Installer C3 = 100 nF au plus
-   près de U1. Les entrées sont `BUF_A1`–`BUF_A4` sur les broches 2, 5, 9 et 12 ; les sorties
-   sont IN1–IN4 sur les broches 3, 6, 8 et 11.
+3. Vérifier que VCC (broche 14) est sur `VIN_5V` dans la plage **4.5–5.5 V**, GND (broche 7)
+   sur la masse, et que les quatre OE (broches 1, 4, 10 et 13) sont reliés directement à GND.
+   Installer C3 = 100 nF au plus près de U1. Les entrées sont GPA0–GPA3 sur les broches 2, 5,
+   9 et 12, avec **R8–R11 = 10 kΩ** vers `VIN_5V` comme seuls pull-ups du pilotage. Les sorties
+   sont IN1–IN4 sur les broches 3, 6, 8 et 11, reliées directement à J12 sans pull-up de sortie.
 4. Vérifier l’annotation du support et du repère broche 1 sur le PCB. Si le symbole KiCad est
-   rafraîchi, préserver `Value = SN74HC125N` et le datasheet TI du SN74HC125, puis revérifier
-   l’ERC et la nomenclature.
+   rafraîchi, préserver `Value = SN74HCT125N` et le datasheet
+   `https://www.ti.com/lit/ds/symlink/sn74hct125.pdf`, puis revérifier l’ERC et la nomenclature.
+
+Les relais restent **active LOW**, avec l’état inactif HIGH/off. R8–R11 maintiennent les entrées
+de U1 à l’état haut pendant un reset ou une haute impédance du MCP23017 ; cela ne dispense pas
+des mesures **≤ 6 mA par canal** ni des preuves d’absence de commutation aux resets et
+transitions d’alimentation exigées par [testing.md](testing.md).
 
 ## 9. Module relais existant et configuration JD-VCC
 
@@ -188,7 +186,9 @@ selon les règles de sécurité applicables.
 - [ ] Le régulateur est orienté IN/GND/OUT selon le tableau ci-dessus.
 - [ ] MCP23017 VCC est sur 3V3 régulé, I²C uniquement sur JP5, A0/A1/A2 ouverts (`0x20`).
 - [ ] ADS1115 ADDR est ouvert (`0x48`) et son pull-down physique a été vérifié.
-- [ ] U1 est inséré dans le support DIP-14 soudé sur le PCB, jamais soudé directement.
+- [ ] U1 est un `SN74HCT125N` inséré dans le support DIP-14 soudé sur le PCB, jamais soudé
+   directement ; les quatre OE sont à GND, C3 est présent et R8–R11 sont les seuls pull-ups
+   du pilotage des relais.
 - [ ] Le module relais et JD-VCC sont configurés hors tension ; les contacts secteur sont hors
    tension et sécurisés.
 - [ ] Les mesures et contrôles de [testing.md](testing.md) peuvent être réalisés ; aucun gate
